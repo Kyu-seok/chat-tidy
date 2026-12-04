@@ -40,3 +40,26 @@ body {
   color: #666;
   font-size: 12px;
 }
+.chat label.title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.chat label.title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.selection-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  border-bottom: 1px solid #ddd;
+}
+.selection-bar span {
+  flex: 1;
+}

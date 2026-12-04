@@ -1,15 +1,15 @@
 import type { ChromeLike } from '../chrome/chrome-like';
-import type { Chat } from '../platforms/adapter';
-import { useEngineView, type PanelState } from './use-engine-view';
+import { ChatList, SelectionBar } from './ChatList';
+import { useEngineView, type PanelState, type SendCommand } from './use-engine-view';
 
 const count = new Intl.NumberFormat('en-US');
 
 export function Panel({ chrome }: { chrome: ChromeLike }) {
-  const state = useEngineView(chrome);
-  return <main className="panel">{body(state)}</main>;
+  const { state, send } = useEngineView(chrome);
+  return <main className="panel">{body(state, send)}</main>;
 }
 
-function body(state: PanelState) {
+function body(state: PanelState, send: SendCommand) {
   if (state.kind === 'connecting') return <p role="status">Connecting…</p>;
   if (state.kind === 'noPlatformTab') return <OpenPlatform />;
   if (state.kind === 'reloadTab') return <p>Reload this tab to start ChatTidy.</p>;
@@ -40,11 +40,8 @@ function body(state: PanelState) {
           ) : (
             <>
               <p>{count.format(view.chats.length)} Chats</p>
-              <ul className="chats">
-                {view.chats.map((c) => (
-                  <ChatRow key={c.id} chat={c} />
-                ))}
-              </ul>
+              <SelectionBar selected={view.selectedIds.length} send={send} />
+              <ChatList chats={view.chats} selected={new Set(view.selectedIds)} send={send} />
             </>
           )}
         </>
@@ -54,14 +51,4 @@ function body(state: PanelState) {
 
 function OpenPlatform() {
   return <p>Open chatgpt.com or claude.ai to use ChatTidy.</p>;
-}
-
-function ChatRow({ chat }: { chat: Chat }) {
-  return (
-    <li className="chat">
-      <span className="title">{chat.title || 'Untitled'}</span>
-      <time dateTime={chat.updatedAt}>{chat.updatedAt.slice(0, 10)}</time>
-      {chat.project && <span className="project">{chat.project.name}</span>}
-    </li>
-  );
 }

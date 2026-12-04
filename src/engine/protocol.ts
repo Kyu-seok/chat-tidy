@@ -13,10 +13,29 @@ export type EngineView =
   | { phase: 'unsupported' }
   | { phase: 'loggedOut'; platformName: string }
   | { phase: 'loading'; platformName: string; workspace: Workspace | null; loaded: number }
-  | { phase: 'ready'; platformName: string; workspace: Workspace; chats: Chat[]; openChatId: string | null }
+  | {
+      phase: 'ready';
+      platformName: string;
+      workspace: Workspace;
+      chats: Chat[];
+      openChatId: string | null;
+      /** The Selection's Chat IDs. */
+      selectedIds: string[];
+    }
   | { phase: 'error'; platformName: string; message: string; details?: FailureDetails };
 
-export type PanelCommand = { type: 'chattidy/load' } | { type: 'chattidy/getView' };
+export type PanelCommand =
+  | { type: 'chattidy/load' }
+  | { type: 'chattidy/getView' }
+  | { type: 'chattidy/toggleChat'; id: string }
+  | { type: 'chattidy/clearSelection' };
+
+const COMMANDS: ReadonlySet<string> = new Set<PanelCommand['type']>([
+  'chattidy/load',
+  'chattidy/getView',
+  'chattidy/toggleChat',
+  'chattidy/clearSelection',
+]);
 
 /** A view stamped with a sequence number, so the panel keeps the newest. */
 export interface SequencedView {
@@ -34,5 +53,5 @@ export function isViewBroadcast(m: unknown): m is ViewBroadcast {
 
 export function isPanelCommand(m: unknown): m is PanelCommand {
   const t = typeof m === 'object' && m !== null ? (m as { type?: unknown }).type : undefined;
-  return t === 'chattidy/load' || t === 'chattidy/getView';
+  return typeof t === 'string' && COMMANDS.has(t);
 }
