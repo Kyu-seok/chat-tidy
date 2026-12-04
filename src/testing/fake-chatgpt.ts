@@ -25,6 +25,8 @@ export const DEVICE_ID = 'dev-synthetic';
 
 /** ChatGPT's delete request for one Chat. */
 export const deleteRequest: RequestMatcher = { method: 'DELETE', path: /^\/backend-api\/conversation\/id\// };
+/** The Chat ID a ChatGPT delete request targets. */
+export const deleteTarget = (req: FakeRequest): string => req.url.pathname.split('/').at(-1)!;
 
 export interface FakeChatGptChat {
   id: string;

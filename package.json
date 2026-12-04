@@ -11,8 +11,10 @@
     "zip": "wxt zip",
     "icons": "node scripts/make-icons.mjs",
     "typecheck": "wxt prepare && tsc --noEmit",
-    "test": "vitest",
-    "gate": "npm run typecheck && vitest run && wxt build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:api-boundary": "node scripts/check-api-boundary.mjs",
+    "gate": "npm run typecheck && npm run check:api-boundary && vitest run && wxt build",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

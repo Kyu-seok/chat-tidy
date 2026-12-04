@@ -13,3 +13,8 @@ Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, 
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Building
+
+- Test seams (fake Platforms, fake Chrome, `renderPanel`): `src/testing/`.
+- `/implement-spec` cap: 3 implementers.

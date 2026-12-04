@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPurge, type PurgeMachine, type PurgeState } from './purge';
 import { createClaudeAdapter } from '../platforms/claude/claude-adapter';
-import { CLAUDE_ORIGIN, claudeWith, deleteManyRequest } from '../testing/fake-claude';
+import { CLAUDE_ORIGIN, claudeWith, deleteManyEndpoint, deleteManyRequest } from '../testing/fake-claude';
 import { json } from '../testing/fake-platform';
 
 /** The Purge engine driven directly, over the real Claude Adapter and a fake claude.ai. */
@@ -179,7 +179,7 @@ describe('Purge engine', () => {
     if (s.state !== 'halted') throw new Error(`expected halted, got ${s.state}`);
     expect(s.failure).toEqual({
       kind: 'ApiChanged',
-      details: expect.objectContaining({ endpoint: 'POST /api/organizations/org-1/chat_conversations/delete_many', status: 200 }),
+      details: expect.objectContaining({ endpoint: deleteManyEndpoint('org-1'), status: 200 }),
     });
     expect(JSON.stringify(s.failure)).not.toMatch(/Chat \d/);
     expect(claude.requests.slice(before).map((r) => r.method)).toEqual(['POST']);

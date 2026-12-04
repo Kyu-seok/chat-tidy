@@ -5,7 +5,7 @@ import { json } from '../testing/fake-platform';
 import { sessionInvalidBody } from '../testing/fixtures/claude';
 import { createFakeChrome } from '../testing/fake-chrome';
 import { Panel } from './Panel';
-import { CLAUDE_ORIGIN, createFakeClaude, listRequest, makeClaudeChats } from '../testing/fake-claude';
+import { CLAUDE_ORIGIN, createFakeClaude, listEndpointPattern, listRequest, makeClaudeChats } from '../testing/fake-claude';
 
 describe('Side panel on claude.ai', () => {
   it('shows the Workspace name and every Chat with its date and Project', async () => {
@@ -88,7 +88,7 @@ describe('Side panel: loading and empty states', () => {
     expect(JSON.parse(copied)).toMatchObject({
       platform: 'Claude',
       kind: 'ApiChanged',
-      endpoint: expect.stringMatching(/^GET \/api\/organizations\/.+\/chat_conversations_v2$/),
+      endpoint: expect.stringMatching(listEndpointPattern),
       status: 200,
       shape: expect.stringContaining('conversations'),
     });

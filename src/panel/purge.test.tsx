@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { confirmPurge, renderPanel, row, tick, tickFirst, waitOutCountdown } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
-import { CLAUDE_ORIGIN, claudeWith, createFakeClaude, deleteManyRequest, makeClaudeChats } from '../testing/fake-claude';
+import { CLAUDE_ORIGIN, claudeWith, createFakeClaude, deleteManyEndpoint, deleteManyRequest, makeClaudeChats } from '../testing/fake-claude';
 
 describe('Side panel: confirming a Purge', () => {
   it('lists the selected titles and the total', async () => {
@@ -187,7 +187,7 @@ describe('Side panel: when a Purge goes wrong', () => {
     expect(JSON.parse(copied)).toMatchObject({
       platform: 'Claude',
       kind: 'ApiChanged',
-      endpoint: 'POST /api/organizations/org-1/chat_conversations/delete_many',
+      endpoint: deleteManyEndpoint('org-1'),
       status: 200,
       shape: expect.stringContaining('conversations'),
     });

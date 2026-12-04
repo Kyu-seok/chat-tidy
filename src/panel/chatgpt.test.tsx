@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen, within } from '@testing-library/react';
 import { confirmPurge, renderPanel, tick, waitOutCountdown } from '../testing/render-panel';
-import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, makeChatGptChats } from '../testing/fake-chatgpt';
+import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, deleteTarget, makeChatGptChats } from '../testing/fake-chatgpt';
 
 /** The unchanged panel, engine and Selection over the ChatGPT Adapter and a fake chatgpt.com. */
 
@@ -71,6 +71,6 @@ describe('Side panel: running a Purge on ChatGPT', () => {
     await waitOutCountdown();
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(await screen.findByText('3 deleted')).toBeInTheDocument();
-    expect(fake.requestsMatching(deleteRequest).at(-1)!.url.pathname).toBe(`/backend-api/conversation/id/${open}`);
+    expect(deleteTarget(fake.requestsMatching(deleteRequest).at(-1)!)).toBe(open);
   });
 });

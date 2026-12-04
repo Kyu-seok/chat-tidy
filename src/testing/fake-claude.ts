@@ -20,6 +20,10 @@ export const CLAUDE_ORIGIN = 'https://claude.ai';
 export const listRequest: RequestMatcher = { method: 'GET', path: /\/chat_conversations_v2$/ };
 /** Claude's batch delete request. */
 export const deleteManyRequest: RequestMatcher = { method: 'POST', path: /\/chat_conversations\/delete_many$/ };
+/** The `endpoint` the Claude Adapter reports for a batch delete in Workspace `org`. */
+export const deleteManyEndpoint = (org: string) => `POST /api/organizations/${org}/chat_conversations/delete_many`;
+/** Matches the `endpoint` the Claude Adapter reports for a listing request. */
+export const listEndpointPattern = /^GET \/api\/organizations\/.+\/chat_conversations_v2$/;
 
 export interface FakeClaudeChat {
   uuid: string;
