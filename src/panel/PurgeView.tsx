@@ -40,6 +40,11 @@ export function PurgeSummary({
       </p>
       <p className="hint">{platformName}&apos;s sidebar can keep showing deleted Chats until you reload the page.</p>
       <div className="actions">
+        {failed > 0 && (
+          <button type="button" onClick={() => send({ type: 'chattidy/retryFailed' })}>
+            Retry failed
+          </button>
+        )}
         <button type="button" onClick={() => send({ type: 'chattidy/reloadPage' })}>
           Reload page
         </button>

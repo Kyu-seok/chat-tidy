@@ -37,6 +37,8 @@ export type PanelCommand =
   | { type: 'chattidy/confirmPurge' }
   /** Leaves the summary for the (updated) list. */
   | { type: 'chattidy/dismissSummary' }
+  /** From the summary: confirm a new Purge of only the failed Chats. */
+  | { type: 'chattidy/retryFailed' }
   /** Reloads the Platform tab, only ever on the user's request. */
   | { type: 'chattidy/reloadPage' };
 
@@ -49,6 +51,7 @@ const COMMANDS: ReadonlySet<string> = new Set<PanelCommand['type']>([
   'chattidy/cancelPurge',
   'chattidy/confirmPurge',
   'chattidy/dismissSummary',
+  'chattidy/retryFailed',
   'chattidy/reloadPage',
 ]);
 

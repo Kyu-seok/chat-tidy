@@ -100,6 +100,15 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
     }
   }
 
+  /** Leaving a finished Purge: the deleted Chats leave the list. */
+  function dropDeleted(): boolean {
+    const p = purge?.state;
+    if ((p?.state !== 'summary' && p?.state !== 'halted') || !loaded) return false;
+    const { statuses } = p;
+    loaded = { ...loaded, chats: loaded.chats.filter((c) => statuses[c.id] !== 'deleted') };
+    return true;
+  }
+
   function handle(command: PanelCommand) {
     switch (command.type) {
       case 'chattidy/load':
@@ -125,12 +134,12 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       case 'chattidy/confirmPurge':
         void purge?.confirm();
         return;
-      case 'chattidy/dismissSummary': {
-        if ((purge?.state.state !== 'summary' && purge?.state.state !== 'halted') || !loaded) return;
-        const { statuses } = purge.state;
-        loaded = { ...loaded, chats: loaded.chats.filter((c) => statuses[c.id] !== 'deleted') };
-        return purge.dismiss();
-      }
+      case 'chattidy/dismissSummary':
+        if (!dropDeleted()) return;
+        return purge!.dismiss();
+      case 'chattidy/retryFailed':
+        if (purge?.state.state !== 'summary' || !dropDeleted()) return;
+        return purge.retryFailed();
       case 'chattidy/reloadPage':
         return reloadPage();
     }

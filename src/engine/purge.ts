@@ -17,6 +17,7 @@ import {
  *
  *   running → reconciling → summary   (after any failure: re-list the Platform)
  *   running → halted → idle            (ApiChanged: stop, no further request)
+ *   summary → confirming               (Retry failed: a new Purge of the failed Chats)
  *
  * The spec adds `countdown` between confirming and running; it is one more
  * PurgeState variant and transition here.
@@ -63,6 +64,8 @@ export interface PurgeMachine {
   confirm(): Promise<void>;
   /** summary or halted → idle. */
   dismiss(): void;
+  /** summary → confirming, for a new Purge of only the failed Chats. */
+  retryFailed(): void;
 }
 
 export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeMachine {
@@ -149,6 +152,12 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
       if (state.state !== 'summary' && state.state !== 'halted') return;
       workspace = null;
       go({ state: 'idle' });
+    },
+    retryFailed() {
+      if (state.state !== 'summary' || !workspace) return;
+      const { statuses } = state;
+      const failed = Object.keys(statuses).filter((id) => statuses[id] === 'failed');
+      if (failed.length > 0) go({ state: 'confirming', ids: failed });
     },
   };
 }
