@@ -22,11 +22,17 @@ export function ConfirmView({
   send: SendCommand;
 }) {
   const byId = new Map(chats.map((c) => [c.id, c]));
+  const protectedCount = ids.filter((id) => byId.get(id)?.isProtected).length;
   return (
     <section role="dialog" aria-labelledby="confirm-title" className="confirm">
       <h2 id="confirm-title">Delete {chatsLabel(ids.length)}?</h2>
       {openChatId !== null && ids.includes(openChatId) && (
         <p className="warning">Includes the chat you have open</p>
+      )}
+      {protectedCount > 0 && (
+        <p className="warning">
+          Includes {count.format(protectedCount)} Protected {protectedCount === 1 ? 'Chat' : 'Chats'}
+        </p>
       )}
       <ul className="confirm-titles">
         {ids.map((id) => (

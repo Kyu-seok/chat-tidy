@@ -64,4 +64,34 @@ describe('Side panel: Protected Chats', () => {
     expect(await screen.findByText('4 selected')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Starred two' })).toBeChecked();
   });
+
+  it('the confirmation warns how many Protected Chats the Selection includes', async () => {
+    const { user } = openPanel();
+    await user.click(await screen.findByRole('checkbox', { name: 'Starred two' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Starred four' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Plain one' }));
+    expect(await screen.findByText('3 selected')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete 3 chats?' });
+    expect(within(dialog).getByText('Includes 2 Protected Chats')).toBeInTheDocument();
+  });
+
+  it('the warning counts one Protected Chat in the singular, and is absent when none is selected', async () => {
+    const { user } = openPanel();
+    await user.click(await screen.findByRole('checkbox', { name: 'Starred two' }));
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Delete 1 chat?' });
+    expect(within(dialog).getByText('Includes 1 Protected Chat')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Starred two' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Plain one' }));
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    dialog = await screen.findByRole('dialog', { name: 'Delete 1 chat?' });
+    expect(within(dialog).queryByText(/Protected/)).not.toBeInTheDocument();
+  });
 });
