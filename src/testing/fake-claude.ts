@@ -50,6 +50,11 @@ export interface FakeClaude extends FakePlatform {
   addChats(orgUuid: string, chats: FakeClaudeChat[]): void;
   setActiveOrg(uuid: string | null): void;
   setLoggedOut(value: false | 401 | 403): void;
+  /**
+   * The next `delete_many` deletes only the first `deleteCount` Chats of its
+   * batch, then answers `status` (default 500), as Claude has been seen to do.
+   */
+  failNextDeleteMany(deleteCount: number, status?: number): void;
 }
 
 export const DEFAULT_ORG_UUID = organizationTemplate.uuid;
@@ -169,5 +174,17 @@ export function createFakeClaude(options: FakeClaudeOptions = {}): FakeClaude {
     addChats: (orgUuid, chats) => orgOf(orgUuid).push(...chats),
     setActiveOrg: (uuid) => (activeOrg = uuid),
     setLoggedOut: (v) => (loggedOut = v),
+    failNextDeleteMany(deleteCount, status = 500) {
+      platform.script({ method: 'POST', path: /\/chat_conversations\/delete_many$/ }, (req) => {
+        const m = req.url.pathname.match(/^\/api\/organizations\/([^/]+)\//)!;
+        const chats = orgOf(m[1]!);
+        const ids = (req.body as { conversation_uuids?: string[] } | undefined)?.conversation_uuids ?? [];
+        for (const id of ids.slice(0, deleteCount)) {
+          const i = chats.findIndex((c) => c.uuid === id);
+          if (i >= 0) chats.splice(i, 1);
+        }
+        return json(status, { type: 'error', error: { type: 'api_error', message: 'Internal server error' }, request_id: 'req_synthetic' }, { 'x-should-retry': 'true' });
+      });
+    },
   };
 }

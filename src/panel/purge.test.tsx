@@ -123,12 +123,9 @@ describe('Side panel: running a Purge on Claude', () => {
     expect(within(row('Chat 51')).getByText('Deleted')).toBeInTheDocument();
   });
 
-  it('marks Chats Claude did not delete as failed and keeps them selected', async () => {
+  it('after a partial 500, marks Chats still on Claude failed and keeps only them selected', async () => {
     const claude = claudeWith(3);
-    const ids = claude.chats('org-1').map((c) => c.uuid);
-    claude.script(deleteMany, () =>
-      json(200, { deleted: [ids[0]], failed: [ids[1]], failed_error_codes: { [ids[1]!]: 'x' } }),
-    );
+    claude.failNextDeleteMany(1);
     const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
     await tick(user, 'Chat 1', 'Chat 2');
 

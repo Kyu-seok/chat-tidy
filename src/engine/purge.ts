@@ -8,9 +8,10 @@ import { isAdapterFailure, type PlatformAdapter, type Workspace } from '../platf
  *              ↓
  *            idle (cancel)
  *
- * The spec adds `countdown` between confirming and running, `reconciling`
- * between running and summary, and `halted`; each is one more PurgeState
- * variant and transition here.
+ *   running → reconciling → summary   (after any failure: re-list the Platform)
+ *
+ * The spec adds `countdown` between confirming and running, and `halted`;
+ * each is one more PurgeState variant and transition here.
  */
 
 export type ChatPurgeStatus = 'waiting' | 'deleted' | 'failed';
@@ -22,6 +23,8 @@ export type PurgeState =
   /** Waiting for the user to confirm deleting `ids`. */
   | { state: 'confirming'; ids: string[] }
   | { state: 'running'; statuses: PurgeStatuses }
+  /** Re-listing the Platform to learn which Chats really went. */
+  | { state: 'reconciling'; statuses: PurgeStatuses }
   | { state: 'summary'; statuses: PurgeStatuses };
 
 export interface PurgeHooks {
@@ -56,6 +59,7 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
     const statuses: PurgeStatuses = Object.fromEntries(ids.map((id) => [id, 'waiting' as const]));
     go({ state: 'running', statuses: { ...statuses } });
     const { batchSize } = adapter.purgeProfile;
+    let anyFailed = false;
     // Fixed pacing (ADR-0003): batches back to back, no artificial delay.
     for (let i = 0; i < ids.length; i += batchSize) {
       const batch = ids.slice(i, i + batchSize);
@@ -70,10 +74,29 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
         for (const id of batch) statuses[id] = 'failed';
       }
       for (const id of batch) if (statuses[id] === 'waiting') statuses[id] = 'failed';
+      if (batch.some((id) => statuses[id] === 'failed')) anyFailed = true;
       go({ state: 'running', statuses: { ...statuses } });
     }
+    if (anyFailed) await reconcile(ws, ids, statuses);
     hooks.onFinished(ids.filter((id) => statuses[id] === 'deleted'));
     go({ state: 'summary', statuses: { ...statuses } });
+  }
+
+  /**
+   * A failed request can still have deleted part of its batch (Claude's
+   * delete_many has returned 500 after deleting some), so the Platform's own
+   * list decides: a Chat still listed failed, a Chat gone was deleted.
+   */
+  async function reconcile(ws: Workspace, ids: string[], statuses: PurgeStatuses) {
+    go({ state: 'reconciling', statuses: { ...statuses } });
+    let listed: Set<string>;
+    try {
+      listed = new Set((await adapter.listChats(ws)).chats.map((c) => c.id));
+    } catch (e) {
+      if (!isAdapterFailure(e)) throw e;
+      return; // Keep what the delete answers said.
+    }
+    for (const id of ids) statuses[id] = listed.has(id) ? 'failed' : 'deleted';
   }
 
   return {
