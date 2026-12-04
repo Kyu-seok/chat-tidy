@@ -137,6 +137,11 @@ function ChatRow({
         />
         <span id={titleId}>{title}</span>
       </label>
+      {chat.isProtected && (
+        <span className="badge protected" title="Starred or pinned on the Platform">
+          Protected
+        </span>
+      )}
       <time dateTime={chat.updatedAt}>{chat.updatedAt.slice(0, 10)}</time>
       {chat.project && <span className="project">{chat.project.name}</span>}
       {status && <span className={`status status-${status}`}>{STATUS_LABEL[status]}</span>}

@@ -21,7 +21,7 @@ body {
 }
 .chat {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: 2px 8px;
   padding: 6px 0;
   border-bottom: 1px solid #eee;
@@ -32,6 +32,7 @@ body {
   white-space: nowrap;
 }
 .chat time {
+  grid-column: 3;
   color: #666;
   font-size: 12px;
 }
@@ -148,4 +149,14 @@ button.danger:disabled {
   padding: 4px 8px;
   border: 1px solid #ddd;
   font-size: 12px;
+}
+.chat .badge.protected {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #fff4d6;
+  color: #7a5600;
+  align-self: center;
 }
