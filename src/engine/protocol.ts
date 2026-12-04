@@ -35,6 +35,8 @@ export type PanelCommand =
   | { type: 'chattidy/requestPurge' }
   | { type: 'chattidy/cancelPurge' }
   | { type: 'chattidy/confirmPurge' }
+  /** Stops the countdown before anything is deleted. */
+  | { type: 'chattidy/undoPurge' }
   /** Leaves the summary for the (updated) list. */
   | { type: 'chattidy/dismissSummary' }
   /** From the summary: confirm a new Purge of only the failed Chats. */
@@ -50,6 +52,7 @@ const COMMANDS: ReadonlySet<string> = new Set<PanelCommand['type']>([
   'chattidy/requestPurge',
   'chattidy/cancelPurge',
   'chattidy/confirmPurge',
+  'chattidy/undoPurge',
   'chattidy/dismissSummary',
   'chattidy/retryFailed',
   'chattidy/reloadPage',

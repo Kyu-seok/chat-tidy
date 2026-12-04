@@ -1,6 +1,6 @@
 import type { ChromeLike } from '../chrome/chrome-like';
 import { ChatList, SelectionBar } from './ChatList';
-import { ConfirmView } from './ConfirmView';
+import { ConfirmView, CountdownView } from './ConfirmView';
 import { PurgeHalted, PurgeProgress, PurgeReconciling, PurgeSummary } from './PurgeView';
 import { useEngineView, type PanelState, type SendCommand } from './use-engine-view';
 
@@ -35,7 +35,10 @@ function body(state: PanelState, send: SendCommand) {
       return <p role="alert">{view.message}</p>;
     case 'ready': {
       const { purge } = view;
-      if (purge.state === 'confirming') return <ConfirmView chats={view.chats} ids={purge.ids} send={send} />;
+      if (purge.state === 'confirming')
+        return <ConfirmView chats={view.chats} ids={purge.ids} openChatId={view.openChatId} send={send} />;
+      if (purge.state === 'countdown')
+        return <CountdownView ids={purge.ids} secondsLeft={purge.secondsLeft} send={send} />;
       const statuses = 'statuses' in purge ? purge.statuses : undefined;
       return (
         <>
