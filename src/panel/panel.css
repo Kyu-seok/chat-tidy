@@ -21,7 +21,7 @@ body {
 }
 .chat {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: 2px 8px;
   padding: 6px 0;
   border-bottom: 1px solid #eee;
@@ -32,6 +32,7 @@ body {
   white-space: nowrap;
 }
 .chat time {
+  grid-column: 3;
   color: #666;
   font-size: 12px;
 }
@@ -118,4 +119,44 @@ button.danger:disabled {
   color: #666;
   font-size: 12px;
   margin: 0 0 8px;
+}
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.filters input[type='search'] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.filters .dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.filters .dates label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.filters .projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #ddd;
+  font-size: 12px;
+}
+.chat .badge.protected {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #fff4d6;
+  color: #7a5600;
+  align-self: center;
 }

@@ -8,7 +8,7 @@ import {
   type Workspace,
 } from '../platforms/adapter';
 import { adapterForPage, CONTENT_SCRIPT_HOSTS } from '../platforms/registry';
-import { emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
+import { addListed, emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
 import { createSelectionStore } from '../selection/selection-store';
 import { createPurge, type PurgeMachine } from './purge';
 import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
@@ -122,6 +122,15 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
     }
   }
 
+  /** Leaving a finished Purge: the deleted Chats leave the list. */
+  function dropDeleted(): boolean {
+    const p = purge?.state;
+    if ((p?.state !== 'summary' && p?.state !== 'halted') || !loaded) return false;
+    const { statuses } = p;
+    loaded = { ...loaded, chats: loaded.chats.filter((c) => statuses[c.id] !== 'deleted') };
+    return true;
+  }
+
   function handle(command: PanelCommand) {
     switch (command.type) {
       case 'chattidy/load':
@@ -133,6 +142,10 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       case 'chattidy/toggleChat':
         if (purge?.state.state !== 'idle' || !loaded?.chats.some((c) => c.id === command.id)) return;
         setSelection(toggle(selection, command.id));
+        return publishReady();
+      case 'chattidy/selectMany':
+        if (purge?.state.state !== 'idle' || !loaded) return;
+        setSelection(addListed(selection, command.ids, loaded.chats));
         return publishReady();
       case 'chattidy/clearSelection':
         if (purge?.state.state !== 'idle') return;
@@ -154,12 +167,12 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         return;
       case 'chattidy/undoPurge':
         return purge?.undo();
-      case 'chattidy/dismissSummary': {
-        if (purge?.state.state !== 'summary' || !loaded) return;
-        const { statuses } = purge.state;
-        loaded = { ...loaded, chats: loaded.chats.filter((c) => statuses[c.id] !== 'deleted') };
-        return purge.dismiss();
-      }
+      case 'chattidy/dismissSummary':
+        if (!dropDeleted()) return;
+        return purge!.dismiss();
+      case 'chattidy/retryFailed':
+        if (purge?.state.state !== 'summary' || !dropDeleted()) return;
+        return purge.retryFailed();
       case 'chattidy/reloadPage':
         return reloadPage();
     }

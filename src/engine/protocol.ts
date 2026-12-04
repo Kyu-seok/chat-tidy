@@ -30,6 +30,8 @@ export type PanelCommand =
   | { type: 'chattidy/load' }
   | { type: 'chattidy/getView' }
   | { type: 'chattidy/toggleChat'; id: string }
+  /** Bulk selection (range, select all visible): adds the listed IDs to the Selection. */
+  | { type: 'chattidy/selectMany'; ids: string[] }
   | { type: 'chattidy/clearSelection' }
   /** Opens the confirmation for the current Selection. */
   | { type: 'chattidy/requestPurge' }
@@ -39,6 +41,8 @@ export type PanelCommand =
   | { type: 'chattidy/undoPurge' }
   /** Leaves the summary for the (updated) list. */
   | { type: 'chattidy/dismissSummary' }
+  /** From the summary: confirm a new Purge of only the failed Chats. */
+  | { type: 'chattidy/retryFailed' }
   /** Reloads the Platform tab, only ever on the user's request. */
   | { type: 'chattidy/reloadPage' };
 
@@ -46,12 +50,14 @@ const COMMANDS: ReadonlySet<string> = new Set<PanelCommand['type']>([
   'chattidy/load',
   'chattidy/getView',
   'chattidy/toggleChat',
+  'chattidy/selectMany',
   'chattidy/clearSelection',
   'chattidy/requestPurge',
   'chattidy/cancelPurge',
   'chattidy/confirmPurge',
   'chattidy/undoPurge',
   'chattidy/dismissSummary',
+  'chattidy/retryFailed',
   'chattidy/reloadPage',
 ]);
 

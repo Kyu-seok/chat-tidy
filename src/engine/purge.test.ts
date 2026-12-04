@@ -133,4 +133,62 @@ describe('Purge engine', () => {
       ids.slice(1),
     ]);
   });
+
+  it('after a partial 500, re-lists Claude and marks each Chat by whether it still exists', async () => {
+    const { claude, purge, workspace, ids, states, finished } = await setup(60);
+    claude.failNextDeleteMany(15);
+
+    purge.request(workspace, ids);
+    await confirmAndWait(purge);
+
+    expect(states.map((s) => s.state).filter((s) => s !== 'countdown')).toEqual([
+      'confirming',
+      'running',
+      'running',
+      'running',
+      'reconciling',
+      'summary',
+    ]);
+    const s = purge.state;
+    if (s.state !== 'summary') throw new Error(`expected summary, got ${s.state}`);
+    const failed = ids.filter((id) => s.statuses[id] === 'failed');
+    expect(failed).toEqual(ids.slice(15, 50));
+    expect(finished).toEqual([[...ids.slice(0, 15), ...ids.slice(50)]]);
+    expect(claude.chats('org-1').map((c) => c.uuid)).toEqual(failed);
+  });
+
+  it('does not re-list when every Chat was deleted', async () => {
+    const { claude, purge, workspace, ids } = await setup(3);
+    const before = claude.requests.length;
+
+    purge.request(workspace, ids);
+    await confirmAndWait(purge);
+
+    expect(claude.requests.slice(before).map((r) => r.method)).toEqual(['POST']);
+  });
+
+  it('halts on ApiChanged before any further request, with error details and no Chat titles', async () => {
+    const { claude, purge, workspace, ids, states, finished } = await setup(120);
+    claude.script({ method: 'POST', path: /delete_many$/ }, () => json(200, { ok: true }));
+    const before = claude.requests.length;
+
+    purge.request(workspace, ids);
+    await confirmAndWait(purge);
+
+    const s = purge.state;
+    if (s.state !== 'halted') throw new Error(`expected halted, got ${s.state}`);
+    expect(s.failure).toEqual({
+      kind: 'ApiChanged',
+      details: expect.objectContaining({ endpoint: 'POST /api/organizations/org-1/chat_conversations/delete_many', status: 200 }),
+    });
+    expect(JSON.stringify(s.failure)).not.toMatch(/Chat \d/);
+    expect(claude.requests.slice(before).map((r) => r.method)).toEqual(['POST']);
+    expect(states.at(-1)?.state).toBe('halted');
+    expect(Object.values(s.statuses).filter((v) => v === 'deleted')).toHaveLength(0);
+    expect(finished).toEqual([[]]);
+    expect(claude.chats('org-1')).toHaveLength(120);
+
+    purge.dismiss();
+    expect(purge.state).toEqual({ state: 'idle' });
+  });
 });

@@ -153,12 +153,9 @@ describe('Side panel: running a Purge on Claude', () => {
     expect(within(row('Chat 51')).getByText('Deleted')).toBeInTheDocument();
   });
 
-  it('marks Chats Claude did not delete as failed and keeps them selected', async () => {
+  it('after a partial 500, marks Chats still on Claude failed and keeps only them selected', async () => {
     const claude = claudeWith(3);
-    const ids = claude.chats('org-1').map((c) => c.uuid);
-    claude.script(deleteMany, () =>
-      json(200, { deleted: [ids[0]], failed: [ids[1]], failed_error_codes: { [ids[1]!]: 'x' } }),
-    );
+    claude.failNextDeleteMany(1);
     const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
     await tick(user, 'Chat 1', 'Chat 2');
 
@@ -181,5 +178,68 @@ describe('Side panel: running a Purge on Claude', () => {
     await panel.user.click(screen.getByRole('button', { name: 'Reload page' }));
 
     await vi.waitFor(() => expect(panel.pageReloads()).toBe(1));
+  });
+});
+
+describe('Side panel: when a Purge goes wrong', () => {
+  it('halts on a changed Claude API with a plain message and copyable details without Chat titles', async () => {
+    const claude = createFakeClaude({
+      orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(60, 'Secret') }],
+    });
+    claude.script(deleteMany, () => json(200, { conversations: [{ name: 'Secret 1' }] }));
+    const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
+    await screen.findByRole('checkbox', { name: 'Secret 1' });
+    for (const box of screen.getAllByRole('checkbox').slice(0, 55)) fireEvent.click(box);
+    expect(await screen.findByText('55 selected')).toBeInTheDocument();
+
+    await confirmPurge(user, 'Delete 55 chats');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Claude changed something ChatTidy relies on. Nothing else was deleted. Check for an update.',
+    );
+    expect(claude.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Copy error details' }));
+    const copied = await navigator.clipboard.readText();
+    expect(JSON.parse(copied)).toMatchObject({
+      platform: 'Claude',
+      kind: 'ApiChanged',
+      endpoint: 'POST /api/organizations/org-1/chat_conversations/delete_many',
+      status: 200,
+      shape: expect.stringContaining('conversations'),
+    });
+    expect(copied).not.toContain('Secret');
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('55 selected')).toBeInTheDocument();
+    expect(claude.chats('org-1')).toHaveLength(60);
+  });
+
+  it('"Retry failed" starts a new Purge of only the failed Chats', async () => {
+    const claude = claudeWith(4);
+    claude.failNextDeleteMany(1);
+    const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
+    await tick(user, 'Chat 1', 'Chat 2', 'Chat 3');
+    await confirmPurge(user, 'Delete 3 chats');
+    expect(await screen.findByText('1 deleted · 2 failed')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Retry failed' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete 2 chats?' });
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Chat 2', 'Chat 3']);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete 2 chats' }));
+    await waitOutCountdown();
+    expect(await screen.findByText('2 deleted')).toBeInTheDocument();
+    expect(claude.chats('org-1').map((c) => c.name)).toEqual(['Chat 4']);
+    const lastBatch = claude.requests.filter((r) => r.method === 'POST').at(-1)!.body as { conversation_uuids: string[] };
+    expect(lastBatch.conversation_uuids).toHaveLength(2);
+  });
+
+  it('offers "Retry failed" only when something failed', async () => {
+    const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claudeWith(2) });
+    await tick(user, 'Chat 1');
+    await confirmPurge(user, 'Delete 1 chat');
+    expect(await screen.findByText('1 deleted')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry failed' })).not.toBeInTheDocument();
   });
 });
