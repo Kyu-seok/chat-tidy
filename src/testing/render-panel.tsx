@@ -1,7 +1,9 @@
-import { render } from '@testing-library/react';
+import { vi } from 'vitest';
+import { act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { PageContext, RequestFn } from '../platforms/adapter';
 import { contentScriptRunsOn, startContentScript } from '../engine/content-script';
+import { UNDO_SECONDS } from '../engine/purge';
 import { Panel } from '../panel/Panel';
 import { createFakeChrome, type FakeChrome, type FakeTab } from './fake-chrome';
 
@@ -10,6 +12,9 @@ import { createFakeChrome, type FakeChrome, type FakeTab } from './fake-chrome';
  * Adapters, with only Chrome (in-memory fakes) and the Platform (a fake
  * Platform's request function) faked. Works for any Platform: pass the fake
  * whose origin matches `url`.
+ *
+ * Time is faked (the Undo countdown, pacing): Testing Library's waits advance
+ * it, and `vi.advanceTimersByTimeAsync` steps it explicitly.
  */
 
 export interface FakePlatformForTab {
@@ -28,10 +33,11 @@ export interface RenderPanelOptions {
 }
 
 export function renderPanel(options: RenderPanelOptions) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   const chrome = options.chrome ?? createFakeChrome();
   let reloads = 0;
   const tab = openPlatformTab(chrome, options.url, options.platform, () => (reloads += 1));
-  const user = userEvent.setup();
+  const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
   let view = render(<Panel chrome={chrome.extensionContext()} />);
   return {
     chrome,
@@ -50,6 +56,11 @@ export function renderPanel(options: RenderPanelOptions) {
       view = render(<Panel chrome={chrome.extensionContext()} />);
     },
   };
+}
+
+/** Lets the Undo countdown run out after confirming, so the Purge starts. */
+export async function waitOutCountdown() {
+  await act(() => vi.advanceTimersByTimeAsync(UNDO_SECONDS * 1000));
 }
 
 /** Opens a tab and, as Chrome would, starts the content script if the URL matches. */

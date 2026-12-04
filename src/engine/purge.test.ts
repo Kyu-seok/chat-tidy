@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createPurge, type PurgeState } from './purge';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPurge, type PurgeMachine, type PurgeState } from './purge';
 import { createClaudeAdapter } from '../platforms/claude/claude-adapter';
 import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
 import { json } from '../testing/fake-platform';
@@ -16,15 +16,67 @@ async function setup(chatCount: number) {
   return { claude, purge, workspace, ids, states, finished };
 }
 
+/** Confirms and lets the Undo countdown run out; resolves at the summary. */
+async function confirmAndWait(purge: PurgeMachine) {
+  const done = purge.confirm();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await done;
+}
+
+const posts = (claude: Awaited<ReturnType<typeof setup>>['claude']) =>
+  claude.requests.filter((r) => r.method === 'POST');
+
 describe('Purge engine', () => {
-  it('goes idle → confirming → running → summary → idle', async () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  });
+
+  it('goes idle → confirming → countdown → running → summary → idle', async () => {
     const { purge, workspace, ids, states } = await setup(2);
 
     purge.request(workspace, ids);
-    await purge.confirm();
+    await confirmAndWait(purge);
     purge.dismiss();
 
-    expect(states.map((s) => s.state)).toEqual(['confirming', 'running', 'running', 'summary', 'idle']);
+    expect(states.map((s) => s.state)).toEqual([
+      'confirming',
+      ...Array(5).fill('countdown'),
+      'running',
+      'running',
+      'summary',
+      'idle',
+    ]);
+    expect(states.filter((s) => s.state === 'countdown').map((s) => s.secondsLeft)).toEqual([5, 4, 3, 2, 1]);
+  });
+
+  it('sends no delete request until the 5-second countdown has run out', async () => {
+    const { claude, purge, workspace, ids } = await setup(2);
+
+    purge.request(workspace, ids);
+    const done = purge.confirm();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(posts(claude)).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(posts(claude)).toHaveLength(1);
+    expect(claude.chats('org-1')).toHaveLength(0);
+  });
+
+  it('Undo during the countdown deletes nothing', async () => {
+    const { claude, purge, workspace, ids, finished } = await setup(2);
+
+    purge.request(workspace, ids);
+    const done = purge.confirm();
+    await vi.advanceTimersByTimeAsync(3_000);
+    purge.undo();
+    await done;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(purge.state).toEqual({ state: 'idle' });
+    expect(posts(claude)).toHaveLength(0);
+    expect(finished).toEqual([]);
+    expect(claude.chats('org-1')).toHaveLength(2);
   });
 
   it('cancelling a confirmation deletes nothing', async () => {
@@ -44,7 +96,7 @@ describe('Purge engine', () => {
     claude.script({ method: 'POST', path: /delete_many$/ }, () => json(500, { type: 'error' }));
 
     purge.request(workspace, ids);
-    await purge.confirm();
+    await confirmAndWait(purge);
 
     const s = purge.state;
     if (s.state !== 'summary') throw new Error(`expected summary, got ${s.state}`);

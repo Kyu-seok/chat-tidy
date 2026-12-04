@@ -125,6 +125,8 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       case 'chattidy/confirmPurge':
         void purge?.confirm();
         return;
+      case 'chattidy/undoPurge':
+        return purge?.undo();
       case 'chattidy/dismissSummary': {
         if (purge?.state.state !== 'summary' || !loaded) return;
         const { statuses } = purge.state;

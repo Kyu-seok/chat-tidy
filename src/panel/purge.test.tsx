@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { renderPanel } from '../testing/render-panel';
+import { renderPanel, waitOutCountdown } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
 import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
 
@@ -58,6 +58,7 @@ async function confirmPurge(user: ReturnType<typeof renderPanel>['user'], label:
   await user.click(screen.getByRole('button', { name: 'Delete' }));
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: label }));
+  await waitOutCountdown();
 }
 
 function row(title: string) {
@@ -138,7 +139,7 @@ describe('Side panel: running a Purge on Claude', () => {
     expect(within(row('Chat 2')).getByText('Failed')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(await screen.findByRole('checkbox', { name: 'Chat 2' })).toBeChecked();
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
   });
 
   it('reloads the Platform tab only when asked', async () => {

@@ -30,3 +30,19 @@ export function ConfirmView({ chats, ids, send }: { chats: Chat[]; ids: string[]
     </section>
   );
 }
+
+/** After confirming: the seconds left before the first delete request, with Undo. */
+export function CountdownView({ ids, secondsLeft, send }: { ids: string[]; secondsLeft: number; send: SendCommand }) {
+  return (
+    <section className="confirm" aria-label="Undo countdown">
+      <p role="timer" aria-live="polite">
+        Deleting {chatsLabel(ids.length)} in {secondsLeft}…
+      </p>
+      <div className="actions">
+        <button type="button" onClick={() => send({ type: 'chattidy/undoPurge' })}>
+          Undo
+        </button>
+      </div>
+    </section>
+  );
+}
