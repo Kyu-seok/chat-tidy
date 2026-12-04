@@ -1,4 +1,5 @@
 import type { PageContext, PlatformAdapter, RequestFn } from './adapter';
+import { createChatGptAdapter } from './chatgpt/chatgpt-adapter';
 import { createClaudeAdapter } from './claude/claude-adapter';
 
 /**
@@ -11,7 +12,10 @@ export interface PlatformEntry {
   create(page: PageContext, request: RequestFn): PlatformAdapter;
 }
 
-export const platforms: PlatformEntry[] = [{ hosts: ['claude.ai'], create: createClaudeAdapter }];
+export const platforms: PlatformEntry[] = [
+  { hosts: ['claude.ai'], create: createClaudeAdapter },
+  { hosts: ['chatgpt.com'], create: createChatGptAdapter },
+];
 
 /** Hosts the content script is injected into (host permissions cover chatgpt.com too). */
 export const CONTENT_SCRIPT_HOSTS = ['claude.ai', 'chatgpt.com'];
