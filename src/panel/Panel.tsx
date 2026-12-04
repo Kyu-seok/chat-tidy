@@ -1,5 +1,7 @@
 import type { ChromeLike } from '../chrome/chrome-like';
 import { ChatList, SelectionBar } from './ChatList';
+import { ConfirmView } from './ConfirmView';
+import { PurgeProgress, PurgeSummary } from './PurgeView';
 import { useEngineView, type PanelState, type SendCommand } from './use-engine-view';
 
 const count = new Intl.NumberFormat('en-US');
@@ -31,21 +33,29 @@ function body(state: PanelState, send: SendCommand) {
       );
     case 'error':
       return <p role="alert">{view.message}</p>;
-    case 'ready':
+    case 'ready': {
+      const { purge } = view;
+      if (purge.state === 'confirming') return <ConfirmView chats={view.chats} ids={purge.ids} send={send} />;
+      const statuses = purge.state === 'running' || purge.state === 'summary' ? purge.statuses : undefined;
       return (
         <>
           <h1>{view.workspace.name}</h1>
+          {purge.state === 'running' && <PurgeProgress statuses={purge.statuses} />}
+          {purge.state === 'summary' && (
+            <PurgeSummary platformName={view.platformName} statuses={purge.statuses} send={send} />
+          )}
           {view.chats.length === 0 ? (
             <p>No Chats in this Workspace.</p>
           ) : (
             <>
               <p>{count.format(view.chats.length)} Chats</p>
-              <SelectionBar selected={view.selectedIds.length} send={send} />
-              <ChatList chats={view.chats} selected={new Set(view.selectedIds)} send={send} />
+              {purge.state === 'idle' && <SelectionBar selected={view.selectedIds.length} send={send} />}
+              <ChatList chats={view.chats} selected={new Set(view.selectedIds)} send={send} statuses={statuses} />
             </>
           )}
         </>
       );
+    }
   }
 }
 

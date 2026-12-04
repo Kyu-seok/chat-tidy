@@ -1,0 +1,32 @@
+import type { Chat } from '../platforms/adapter';
+import type { SendCommand } from './use-engine-view';
+
+/** The confirmation screen: the selected titles and the total, before anything is deleted. */
+
+const count = new Intl.NumberFormat('en-US');
+
+export function chatsLabel(n: number) {
+  return `${count.format(n)} ${n === 1 ? 'chat' : 'chats'}`;
+}
+
+export function ConfirmView({ chats, ids, send }: { chats: Chat[]; ids: string[]; send: SendCommand }) {
+  const byId = new Map(chats.map((c) => [c.id, c]));
+  return (
+    <section role="dialog" aria-labelledby="confirm-title" className="confirm">
+      <h2 id="confirm-title">Delete {chatsLabel(ids.length)}?</h2>
+      <ul className="confirm-titles">
+        {ids.map((id) => (
+          <li key={id}>{byId.get(id)?.title || 'Untitled'}</li>
+        ))}
+      </ul>
+      <div className="actions">
+        <button type="button" onClick={() => send({ type: 'chattidy/cancelPurge' })}>
+          Cancel
+        </button>
+        <button type="button" className="danger" onClick={() => send({ type: 'chattidy/confirmPurge' })}>
+          Delete {chatsLabel(ids.length)}
+        </button>
+      </div>
+    </section>
+  );
+}

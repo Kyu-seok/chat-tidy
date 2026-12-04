@@ -63,3 +63,54 @@ body {
 .selection-bar span {
   flex: 1;
 }
+button.danger {
+  color: #fff;
+  background: #b3261e;
+  border: 1px solid #b3261e;
+  border-radius: 4px;
+}
+button.danger:disabled {
+  opacity: 0.5;
+}
+.chat .status {
+  grid-column: 1 / -1;
+  font-size: 12px;
+}
+.status-waiting {
+  color: #666;
+}
+.status-deleted {
+  color: #1e7b34;
+}
+.status-failed {
+  color: #b3261e;
+}
+.confirm h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.confirm-titles {
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.purge-summary {
+  padding: 8px;
+  margin-bottom: 8px;
+  background: #f4f6f8;
+  border-radius: 6px;
+}
+.purge-summary [role='status'] {
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.purge-summary .hint {
+  color: #666;
+  font-size: 12px;
+  margin: 0 0 8px;
+}

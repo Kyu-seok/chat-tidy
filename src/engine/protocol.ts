@@ -1,4 +1,5 @@
 import type { Chat, FailureDetails, Workspace } from '../platforms/adapter';
+import type { PurgeState } from './purge';
 
 /**
  * Messages between the side panel and the engine in the Platform tab.
@@ -21,6 +22,7 @@ export type EngineView =
       openChatId: string | null;
       /** The Selection's Chat IDs. */
       selectedIds: string[];
+      purge: PurgeState;
     }
   | { phase: 'error'; platformName: string; message: string; details?: FailureDetails };
 
@@ -28,13 +30,26 @@ export type PanelCommand =
   | { type: 'chattidy/load' }
   | { type: 'chattidy/getView' }
   | { type: 'chattidy/toggleChat'; id: string }
-  | { type: 'chattidy/clearSelection' };
+  | { type: 'chattidy/clearSelection' }
+  /** Opens the confirmation for the current Selection. */
+  | { type: 'chattidy/requestPurge' }
+  | { type: 'chattidy/cancelPurge' }
+  | { type: 'chattidy/confirmPurge' }
+  /** Leaves the summary for the (updated) list. */
+  | { type: 'chattidy/dismissSummary' }
+  /** Reloads the Platform tab, only ever on the user's request. */
+  | { type: 'chattidy/reloadPage' };
 
 const COMMANDS: ReadonlySet<string> = new Set<PanelCommand['type']>([
   'chattidy/load',
   'chattidy/getView',
   'chattidy/toggleChat',
   'chattidy/clearSelection',
+  'chattidy/requestPurge',
+  'chattidy/cancelPurge',
+  'chattidy/confirmPurge',
+  'chattidy/dismissSummary',
+  'chattidy/reloadPage',
 ]);
 
 /** A view stamped with a sequence number, so the panel keeps the newest. */

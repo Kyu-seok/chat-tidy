@@ -8,7 +8,8 @@ import {
   type Workspace,
 } from '../platforms/adapter';
 import { adapterForPage, CONTENT_SCRIPT_HOSTS } from '../platforms/registry';
-import { emptySelection, keepListed, toggle, type Selection } from '../selection/selection';
+import { emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
+import { createPurge, type PurgeMachine } from './purge';
 import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
 /**
@@ -26,6 +27,8 @@ export interface ContentScriptDeps {
   chrome: ChromeLike;
   page: PageContext;
   request: RequestFn;
+  /** Reloads the Platform tab (only on the user's request). */
+  reloadPage(): void;
 }
 
 /** The loaded Workspace: what the `ready` view shows. */
@@ -36,11 +39,18 @@ interface Loaded {
   openChatId: string | null;
 }
 
-export function startContentScript({ chrome, page, request }: ContentScriptDeps): { stop(): void } {
+export function startContentScript({ chrome, page, request, reloadPage }: ContentScriptDeps): { stop(): void } {
   const adapter = adapterForPage(page, request);
   let view: EngineView = adapter ? { phase: 'detecting' } : { phase: 'unsupported' };
   let loaded: Loaded | null = null;
   let selection: Selection = emptySelection;
+  const purge: PurgeMachine | null =
+    adapter &&
+    createPurge(adapter, {
+      onChange: () => publishReady(),
+      // A fully successful Purge empties the Selection; failed Chats stay selected.
+      onFinished: (deletedIds) => (selection = without(selection, deletedIds)),
+    });
   let generation = 0;
   let seq = 0;
 
@@ -53,7 +63,7 @@ export function startContentScript({ chrome, page, request }: ContentScriptDeps)
 
   const publishReady = () => {
     if (!loaded) return;
-    publish({ phase: 'ready', ...loaded, selectedIds: [...selection] });
+    publish({ phase: 'ready', ...loaded, selectedIds: [...selection], purge: purge!.state });
   };
 
   async function load(a: PlatformAdapter) {
@@ -93,17 +103,36 @@ export function startContentScript({ chrome, page, request }: ContentScriptDeps)
   function handle(command: PanelCommand) {
     switch (command.type) {
       case 'chattidy/load':
-        if (adapter) void load(adapter);
+        // Never re-list under a Purge in progress; the panel just rejoins it.
+        if (adapter && purge?.state.state === 'idle') void load(adapter);
         return;
       case 'chattidy/getView':
         return;
       case 'chattidy/toggleChat':
-        if (!loaded?.chats.some((c) => c.id === command.id)) return;
+        if (purge?.state.state !== 'idle' || !loaded?.chats.some((c) => c.id === command.id)) return;
         selection = toggle(selection, command.id);
         return publishReady();
       case 'chattidy/clearSelection':
+        if (purge?.state.state !== 'idle') return;
         selection = emptySelection;
         return publishReady();
+      case 'chattidy/requestPurge':
+        // In list order, so the confirmation reads like the list.
+        if (loaded) purge?.request(loaded.workspace, loaded.chats.filter((c) => selection.has(c.id)).map((c) => c.id));
+        return;
+      case 'chattidy/cancelPurge':
+        return purge?.cancel();
+      case 'chattidy/confirmPurge':
+        void purge?.confirm();
+        return;
+      case 'chattidy/dismissSummary': {
+        if (purge?.state.state !== 'summary' || !loaded) return;
+        const { statuses } = purge.state;
+        loaded = { ...loaded, chats: loaded.chats.filter((c) => statuses[c.id] !== 'deleted') };
+        return purge.dismiss();
+      }
+      case 'chattidy/reloadPage':
+        return reloadPage();
     }
   }
 

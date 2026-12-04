@@ -12,6 +12,7 @@ export default defineContentScript({
       page: { url: () => location.href, cookie: () => document.cookie },
       // Same-origin requests carrying the user's session (ADR-0001). Paths are
       // origin-relative, so nothing can be sent anywhere else (ADR-0002).
+      reloadPage: () => location.reload(),
       request: (path, init) => fetch(new URL(path, location.origin), { credentials: 'include', ...init }),
     });
   },

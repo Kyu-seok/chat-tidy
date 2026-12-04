@@ -29,7 +29,8 @@ export interface RenderPanelOptions {
 
 export function renderPanel(options: RenderPanelOptions) {
   const chrome = options.chrome ?? createFakeChrome();
-  const tab = openPlatformTab(chrome, options.url, options.platform);
+  let reloads = 0;
+  const tab = openPlatformTab(chrome, options.url, options.platform, () => (reloads += 1));
   const user = userEvent.setup();
   let view = render(<Panel chrome={chrome.extensionContext()} />);
   return {
@@ -39,6 +40,8 @@ export function renderPanel(options: RenderPanelOptions) {
     get container() {
       return view.container;
     },
+    /** How many times the engine reloaded the Platform tab. */
+    pageReloads: () => reloads,
     /** Closes the panel. The engine in the tab keeps running. */
     close: () => view.unmount(),
     /** Closes and reopens the panel against the same tab and engine. */
@@ -50,13 +53,18 @@ export function renderPanel(options: RenderPanelOptions) {
 }
 
 /** Opens a tab and, as Chrome would, starts the content script if the URL matches. */
-export function openPlatformTab(chrome: FakeChrome, url: string, platform?: FakePlatformForTab): FakeTab {
+export function openPlatformTab(
+  chrome: FakeChrome,
+  url: string,
+  platform?: FakePlatformForTab,
+  onReload: () => void = () => {},
+): FakeTab {
   const tab = chrome.openTab(url);
   if (contentScriptRunsOn(url)) {
     const page: PageContext = { url: () => tab.url, cookie: platform?.cookie ?? (() => '') };
     const request: RequestFn =
       platform?.request ?? (async () => new Response('no fake Platform given', { status: 599 }));
-    startContentScript({ chrome: tab.chrome, page, request });
+    startContentScript({ chrome: tab.chrome, page, request, reloadPage: onReload });
   }
   return tab;
 }
