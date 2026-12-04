@@ -82,4 +82,29 @@ describe('Purge engine', () => {
 
     expect(claude.requests.slice(before).map((r) => r.method)).toEqual(['POST']);
   });
+
+  it('halts on ApiChanged before any further request, with error details and no Chat titles', async () => {
+    const { claude, purge, workspace, ids, states, finished } = await setup(120);
+    claude.script({ method: 'POST', path: /delete_many$/ }, () => json(200, { ok: true }));
+    const before = claude.requests.length;
+
+    purge.request(workspace, ids);
+    await purge.confirm();
+
+    const s = purge.state;
+    if (s.state !== 'halted') throw new Error(`expected halted, got ${s.state}`);
+    expect(s.failure).toEqual({
+      kind: 'ApiChanged',
+      details: expect.objectContaining({ endpoint: 'POST /api/organizations/org-1/chat_conversations/delete_many', status: 200 }),
+    });
+    expect(JSON.stringify(s.failure)).not.toMatch(/Chat \d/);
+    expect(claude.requests.slice(before).map((r) => r.method)).toEqual(['POST']);
+    expect(states.at(-1)?.state).toBe('halted');
+    expect(Object.values(s.statuses).filter((v) => v === 'deleted')).toHaveLength(0);
+    expect(finished).toEqual([[]]);
+    expect(claude.chats('org-1')).toHaveLength(120);
+
+    purge.dismiss();
+    expect(purge.state).toEqual({ state: 'idle' });
+  });
 });

@@ -1,4 +1,11 @@
-import { isAdapterFailure, type PlatformAdapter, type Workspace } from '../platforms/adapter';
+import {
+  isAdapterFailure,
+  type AdapterFailure,
+  type AdapterFailureKind,
+  type FailureDetails,
+  type PlatformAdapter,
+  type Workspace,
+} from '../platforms/adapter';
 
 /**
  * The Purge engine: a state machine for one confirmed run that deletes a
@@ -9,9 +16,10 @@ import { isAdapterFailure, type PlatformAdapter, type Workspace } from '../platf
  *            idle (cancel)
  *
  *   running → reconciling → summary   (after any failure: re-list the Platform)
+ *   running → halted → idle            (ApiChanged: stop, no further request)
  *
- * The spec adds `countdown` between confirming and running, and `halted`;
- * each is one more PurgeState variant and transition here.
+ * The spec adds `countdown` between confirming and running; it is one more
+ * PurgeState variant and transition here.
  */
 
 export type ChatPurgeStatus = 'waiting' | 'deleted' | 'failed';
@@ -25,7 +33,18 @@ export type PurgeState =
   | { state: 'running'; statuses: PurgeStatuses }
   /** Re-listing the Platform to learn which Chats really went. */
   | { state: 'reconciling'; statuses: PurgeStatuses }
-  | { state: 'summary'; statuses: PurgeStatuses };
+  | { state: 'summary'; statuses: PurgeStatuses }
+  /** Stopped on a failure that makes going on unsafe (ApiChanged). */
+  | { state: 'halted'; statuses: PurgeStatuses; failure: HaltFailure };
+
+/** Plain data (it crosses extension messaging): never holds Chat titles. */
+export interface HaltFailure {
+  kind: AdapterFailureKind;
+  details: FailureDetails;
+}
+
+/** Failures after which no further request is sent. */
+const halts = (f: AdapterFailure) => f.kind === 'ApiChanged';
 
 export interface PurgeHooks {
   /** Every transition and progress step (send it to the panel and background). */
@@ -42,7 +61,7 @@ export interface PurgeMachine {
   cancel(): void;
   /** confirming → running → summary. Resolves once the summary is reached. */
   confirm(): Promise<void>;
-  /** summary → idle. */
+  /** summary or halted → idle. */
   dismiss(): void;
 }
 
@@ -60,22 +79,31 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
     go({ state: 'running', statuses: { ...statuses } });
     const { batchSize } = adapter.purgeProfile;
     let anyFailed = false;
+    let halt: AdapterFailure | null = null;
     // Fixed pacing (ADR-0003): batches back to back, no artificial delay.
-    for (let i = 0; i < ids.length; i += batchSize) {
+    for (let i = 0; i < ids.length && !halt; i += batchSize) {
       const batch = ids.slice(i, i + batchSize);
       try {
         for (const outcome of await adapter.deleteChats(ws, batch)) {
+          if (!outcome.ok && halts(outcome.failure)) halt ??= outcome.failure;
           // NotFound counts as already deleted.
           const gone = outcome.ok || outcome.failure.kind === 'NotFound';
           if (outcome.id in statuses) statuses[outcome.id] = gone ? 'deleted' : 'failed';
         }
       } catch (e) {
         if (!isAdapterFailure(e)) throw e;
+        if (halts(e)) halt = e;
         for (const id of batch) statuses[id] = 'failed';
       }
       for (const id of batch) if (statuses[id] === 'waiting') statuses[id] = 'failed';
       if (batch.some((id) => statuses[id] === 'failed')) anyFailed = true;
-      go({ state: 'running', statuses: { ...statuses } });
+      if (!halt) go({ state: 'running', statuses: { ...statuses } });
+    }
+    if (halt) {
+      // Chats never sent stay undeleted.
+      for (const id of ids) if (statuses[id] === 'waiting') statuses[id] = 'failed';
+      hooks.onFinished(ids.filter((id) => statuses[id] === 'deleted'));
+      return go({ state: 'halted', statuses: { ...statuses }, failure: { kind: halt.kind, details: { ...halt.details } } });
     }
     if (anyFailed) await reconcile(ws, ids, statuses);
     hooks.onFinished(ids.filter((id) => statuses[id] === 'deleted'));
@@ -118,7 +146,7 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
       await run(workspace, state.ids);
     },
     dismiss() {
-      if (state.state !== 'summary') return;
+      if (state.state !== 'summary' && state.state !== 'halted') return;
       workspace = null;
       go({ state: 'idle' });
     },

@@ -126,7 +126,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         void purge?.confirm();
         return;
       case 'chattidy/dismissSummary': {
-        if (purge?.state.state !== 'summary' || !loaded) return;
+        if ((purge?.state.state !== 'summary' && purge?.state.state !== 'halted') || !loaded) return;
         const { statuses } = purge.state;
         loaded = { ...loaded, chats: loaded.chats.filter((c) => statuses[c.id] !== 'deleted') };
         return purge.dismiss();
