@@ -29,4 +29,16 @@ describe('Side panel: Protected Chats', () => {
     expect(within(row('Starred four')).getByText('Protected')).toBeInTheDocument();
     expect(within(row('Plain one')).queryByText('Protected')).not.toBeInTheDocument();
   });
+
+  it('"Select all visible" skips Protected Chats', async () => {
+    const { user } = openPanel();
+    await screen.findByRole('checkbox', { name: 'Plain one' });
+
+    await user.click(screen.getByRole('button', { name: 'Select all visible' }));
+
+    expect(await screen.findByText('3 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Starred two' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Starred four' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Plain three' })).toBeChecked();
+  });
 });
