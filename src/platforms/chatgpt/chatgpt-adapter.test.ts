@@ -209,6 +209,21 @@ describe('ChatGPT Adapter: deleting', () => {
     expect(fake.chats()).toEqual([]);
   });
 
+  it('fetches the Share Links once, even for deletes sent side by side', async () => {
+    const chats = makeChatGptChats(4);
+    const fake = createFakeChatGpt({
+      accounts: [{ id: 'acct-1', chats, shares: [{ id: 'share-1', conversation_id: chats[3]!.id }] }],
+    });
+    const adapter = adapterOn(fake);
+    const workspace = await adapter.getWorkspace();
+
+    await Promise.all(chats.map((c) => adapter.deleteChats(workspace, [c.id])));
+
+    expect(fake.requests.filter((r) => r.url.pathname === '/backend-api/shared_conversations')).toHaveLength(1);
+    expect(fake.chats()).toEqual([]);
+    expect(fake.shares()).toEqual([]);
+  });
+
   it('does not delete a Chat whose Share Link could not be revoked', async () => {
     const chats = makeChatGptChats(1);
     const fake = createFakeChatGpt({

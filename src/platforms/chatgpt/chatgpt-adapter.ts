@@ -52,8 +52,11 @@ interface Session {
 
 export function createChatGptAdapter(page: PageContext, request: RequestFn): PlatformAdapter {
   let session: Session | null = null;
-  /** Share Links from the last listing (Chat id → share ids), kept for the Purge that follows. */
-  let shareCache: { accountId: string; shares: Map<string, string[]> } | null = null;
+  /**
+   * Share Links (Chat id → share ids) from the last listing, kept for the
+   * Purge that follows. A promise, so deletes sent side by side share one fetch.
+   */
+  let shareCache: { accountId: string; shares: Promise<Map<string, string[]>> } | null = null;
 
   /** Returns null when logged out. */
   async function fetchSession(): Promise<Session | null> {
@@ -239,7 +242,7 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
       await listMain(workspace.id, add);
       for (const id of projects.keys()) await listProject(workspace.id, id, add);
       const shares = await listShares(workspace.id);
-      shareCache = { accountId: workspace.id, shares };
+      shareCache = { accountId: workspace.id, shares: Promise.resolve(shares) };
       const chats: Chat[] = [...byId.values()]
         .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
         .map(({ projectId, ...c }) => ({
@@ -252,11 +255,17 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
     },
 
     async deleteChats(workspace, ids): Promise<DeleteOutcome[]> {
-      if (shareCache?.accountId !== workspace.id)
-        shareCache = { accountId: workspace.id, shares: await listShares(workspace.id) };
-      const shares = shareCache.shares;
+      if (shareCache?.accountId !== workspace.id) {
+        const fetching = listShares(workspace.id);
+        shareCache = { accountId: workspace.id, shares: fetching };
+        // A failed fetch is tried again by the next delete.
+        fetching.catch(() => {
+          if (shareCache?.shares === fetching) shareCache = null;
+        });
+      }
+      const shares = await shareCache.shares;
       const outcomes: DeleteOutcome[] = [];
-      // One request at a time (adaptive pacing comes with ticket #9).
+      // One request at a time within a call; the engine runs calls side by side.
       for (const id of ids) {
         try {
           // Share Links outlive a deleted Chat, so revoke them first; if that
