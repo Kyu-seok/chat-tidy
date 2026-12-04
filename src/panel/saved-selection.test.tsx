@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { confirmPurge, renderPanel, tick, tickFirst, type RenderedPanel as Panel } from '../testing/render-panel';
 import {
@@ -120,5 +120,18 @@ describe('Side panel: the Selection is saved', () => {
     expect(await screen.findByText('2 selected')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Chat 1' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Chat 52' })).toBeChecked();
+  });
+
+  it('says so quietly when the Selection could not be saved', async () => {
+    const panel = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claudeWith(3) });
+    await screen.findByRole('checkbox', { name: 'Chat 1' });
+    panel.chrome.failStorageWrites(true);
+
+    await tick(panel.user, 'Chat 1');
+
+    expect(await screen.findByText("Couldn't save your Selection.")).toBeInTheDocument();
+    panel.chrome.failStorageWrites(false);
+    await tick(panel.user, 'Chat 2');
+    await vi.waitFor(() => expect(screen.queryByText("Couldn't save your Selection.")).not.toBeInTheDocument());
   });
 });

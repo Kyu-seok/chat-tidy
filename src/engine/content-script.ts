@@ -47,8 +47,22 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
   let loaded: Loaded | null = null;
   let selection: Selection = emptySelection;
   const store = createSelectionStore(chrome.storage.local);
+  /** The last save failed (e.g. storage full): the panel says so. */
+  let selectionUnsaved = false;
+  let saves = 0;
   const save = (next: Selection) => {
-    if (adapter && loaded) store.save(adapter.platform, loaded.workspace.id, next).catch(() => {});
+    if (!adapter || !loaded) return;
+    const n = ++saves;
+    void store.save(adapter.platform, loaded.workspace.id, next).then(
+      () => saved(n, true),
+      () => saved(n, false),
+    );
+  };
+  const saved = (n: number, ok: boolean) => {
+    // Only the newest save counts; publish only on a change.
+    if (n !== saves || selectionUnsaved === !ok) return;
+    selectionUnsaved = !ok;
+    publishReady();
   };
   const setSelection = (next: Selection) => {
     selection = next;
@@ -80,7 +94,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
 
   const publishReady = () => {
     if (!loaded) return;
-    publish({ phase: 'ready', ...loaded, selectedIds: [...selection], purge: purge!.state });
+    publish({ phase: 'ready', ...loaded, selectedIds: [...selection], selectionUnsaved, purge: purge!.state });
   };
 
   async function load(a: PlatformAdapter) {

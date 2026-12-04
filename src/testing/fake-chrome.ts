@@ -36,6 +36,8 @@ export interface FakeChrome {
   /** Badge text for a tab (falls back to the global text). */
   badgeText(tabId?: number): string;
   readonly notifications: FakeNotification[];
+  /** While on, `storage.local.set`/`remove` reject (e.g. quota exceeded). */
+  failStorageWrites(on: boolean): void;
 }
 
 type Listeners = Set<MessageListener>;
@@ -71,6 +73,11 @@ export function createFakeChrome(): FakeChrome {
   const storage = new Map<string, unknown>();
   const badges = new Map<number | 'global', string>();
   const notifications: FakeNotification[] = [];
+  let storageWritesFail = false;
+  const write = async () => {
+    await tick();
+    if (storageWritesFail) throw new Error('QUOTA_BYTES quota exceeded');
+  };
 
   const visibleUrl = (url: string) => {
     const host = new URL(url).hostname;
@@ -116,11 +123,11 @@ export function createFakeChrome(): FakeChrome {
           return Object.fromEntries(wanted.filter((k) => storage.has(k)).map((k) => [k, clone(storage.get(k))]));
         },
         async set(items) {
-          await tick();
+          await write();
           for (const [k, v] of Object.entries(items)) storage.set(k, clone(v));
         },
         async remove(keys) {
-          await tick();
+          await write();
           for (const k of typeof keys === 'string' ? [keys] : keys) storage.delete(k);
         },
       },
@@ -169,5 +176,6 @@ export function createFakeChrome(): FakeChrome {
     storage,
     badgeText: (tabId) => (tabId !== undefined ? badges.get(tabId) : undefined) ?? badges.get('global') ?? '',
     notifications,
+    failStorageWrites: (on) => (storageWritesFail = on),
   };
 }

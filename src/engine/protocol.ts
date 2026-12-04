@@ -22,6 +22,8 @@ export type EngineView =
       openChatId: string | null;
       /** The Selection's Chat IDs. */
       selectedIds: string[];
+      /** The Selection's last save to extension storage failed. */
+      selectionUnsaved: boolean;
       purge: PurgeState;
     }
   | {

@@ -52,6 +52,7 @@ function body(state: PanelState, send: SendCommand) {
       return (
         <>
           <h1>{view.workspace.name}</h1>
+          {view.selectionUnsaved && <p className="hint">Couldn&apos;t save your Selection.</p>}
           {purge.state === 'running' && <PurgeProgress statuses={purge.statuses} etaMs={purge.etaMs} />}
           {purge.state === 'reconciling' && <PurgeReconciling />}
           {purge.state === 'halted' && (
