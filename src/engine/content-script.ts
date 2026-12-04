@@ -117,7 +117,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         message: isAdapterFailure(e) && e.kind === 'ApiChanged'
           ? `${platformName} changed something ChatTidy relies on. Nothing was deleted. Check for an update.`
           : `ChatTidy couldn't load your Chats from ${platformName}. Try again in a moment.`,
-        details: isAdapterFailure(e) ? e.details : undefined,
+        failure: isAdapterFailure(e) ? { kind: e.kind, details: e.details } : undefined,
       });
     }
   }

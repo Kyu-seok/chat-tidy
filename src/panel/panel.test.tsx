@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { renderPanel } from '../testing/render-panel';
+import { json } from '../testing/fake-platform';
 import { createFakeChrome } from '../testing/fake-chrome';
 import { Panel } from './Panel';
 import { CLAUDE_ORIGIN, createFakeClaude, listRequest, makeClaudeChats } from '../testing/fake-claude';
@@ -65,13 +66,25 @@ describe('Side panel: loading and empty states', () => {
     expect(await screen.findByText('Log in to Claude first, then reopen ChatTidy.')).toBeInTheDocument();
   });
 
-  it('explains plainly when Claude changed its API', async () => {
+  it('explains plainly when Claude changed its API, with copyable details without Chat titles', async () => {
     const claude = createFakeClaude();
-    claude.script(listRequest, () => new Response('{"conversations":[]}', { status: 200 }));
-    renderPanel({ url: `${CLAUDE_ORIGIN}/new`, platform: claude });
+    claude.script(listRequest, () => json(200, { conversations: [{ name: 'Secret plans' }] }));
+    const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/new`, platform: claude });
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Claude changed something ChatTidy relies on. Nothing was deleted. Check for an update.',
     );
+
+    await user.click(screen.getByRole('button', { name: 'Copy error details' }));
+
+    const copied = await navigator.clipboard.readText();
+    expect(JSON.parse(copied)).toMatchObject({
+      platform: 'Claude',
+      kind: 'ApiChanged',
+      endpoint: expect.stringMatching(/^GET \/api\/organizations\/.+\/chat_conversations_v2$/),
+      status: 200,
+      shape: expect.stringContaining('conversations'),
+    });
+    expect(copied).not.toContain('Secret');
   });
 });
 

@@ -67,6 +67,16 @@ export function PurgeReconciling() {
   );
 }
 
+/** Copies what went wrong for a bug report: endpoint, status and response shape only, never Chat titles. */
+export function CopyErrorDetails({ platformName, failure }: { platformName: string; failure: HaltFailure }) {
+  const details = JSON.stringify({ platform: platformName, kind: failure.kind, ...failure.details }, null, 2);
+  return (
+    <button type="button" onClick={() => void navigator.clipboard.writeText(details)}>
+      Copy error details
+    </button>
+  );
+}
+
 /** The Purge stopped: the Platform's API no longer matches, or it kept rate limiting. */
 export function PurgeHalted({
   platformName,
@@ -77,19 +87,11 @@ export function PurgeHalted({
   failure: HaltFailure;
   send: SendCommand;
 }) {
-  // Endpoint, status and response shape only: never Chat titles.
-  const details = JSON.stringify(
-    { platform: platformName, kind: failure.kind, ...failure.details },
-    null,
-    2,
-  );
   return (
     <section className="purge-summary" aria-label="Purge stopped">
       <p role="alert">{haltMessage(platformName, failure.kind)}</p>
       <div className="actions">
-        <button type="button" onClick={() => void navigator.clipboard.writeText(details)}>
-          Copy error details
-        </button>
+        <CopyErrorDetails platformName={platformName} failure={failure} />
         <button type="button" onClick={() => send({ type: 'chattidy/dismissSummary' })}>
           Done
         </button>

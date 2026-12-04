@@ -1,4 +1,4 @@
-import type { Chat, FailureDetails, Workspace } from '../platforms/adapter';
+import type { AdapterFailureKind, Chat, FailureDetails, Workspace } from '../platforms/adapter';
 import type { PurgeState } from './purge';
 
 /**
@@ -24,7 +24,13 @@ export type EngineView =
       selectedIds: string[];
       purge: PurgeState;
     }
-  | { phase: 'error'; platformName: string; message: string; details?: FailureDetails };
+  | {
+      phase: 'error';
+      platformName: string;
+      message: string;
+      /** For "Copy error details", when the failure came from the Adapter. */
+      failure?: { kind: AdapterFailureKind; details: FailureDetails };
+    };
 
 export type PanelCommand =
   | { type: 'chattidy/load' }

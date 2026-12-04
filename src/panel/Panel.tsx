@@ -1,7 +1,7 @@
 import type { ChromeLike } from '../chrome/chrome-like';
 import { ChatBrowser } from './ChatList';
 import { ConfirmView, CountdownView } from './ConfirmView';
-import { PurgeHalted, PurgeProgress, PurgeReconciling, PurgeSummary } from './PurgeView';
+import { CopyErrorDetails, PurgeHalted, PurgeProgress, PurgeReconciling, PurgeSummary } from './PurgeView';
 import { useEngineView, type PanelState, type SendCommand } from './use-engine-view';
 
 const count = new Intl.NumberFormat('en-US');
@@ -32,7 +32,16 @@ function body(state: PanelState, send: SendCommand) {
         </>
       );
     case 'error':
-      return <p role="alert">{view.message}</p>;
+      return (
+        <>
+          <p role="alert">{view.message}</p>
+          {view.failure && (
+            <div className="actions">
+              <CopyErrorDetails platformName={view.platformName} failure={view.failure} />
+            </div>
+          )}
+        </>
+      );
     case 'ready': {
       const { purge } = view;
       if (purge.state === 'confirming')
