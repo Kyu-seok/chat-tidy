@@ -10,7 +10,7 @@ import {
 import { adapterForPage, CONTENT_SCRIPT_HOSTS } from '../platforms/registry';
 import { addListed, emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
 import { createSelectionStore } from '../selection/selection-store';
-import { createPurge, type PurgeMachine } from './purge';
+import { createPurge, deletedIds, type PurgeMachine } from './purge';
 import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
 /**
@@ -75,7 +75,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         // Saved as each batch lands, so a Purge cut short leaves exactly the
         // undeleted Chats selected.
         if (state.state === 'running') {
-          save(without(selection, Object.keys(state.statuses).filter((id) => state.statuses[id] === 'deleted')));
+          save(without(selection, deletedIds(state.statuses)));
         }
         publishReady();
       },
@@ -141,8 +141,8 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
   function dropDeleted(): boolean {
     const p = purge?.state;
     if ((p?.state !== 'summary' && p?.state !== 'halted') || !loaded) return false;
-    const { statuses } = p;
-    loaded = { ...loaded, chats: loaded.chats.filter((c) => statuses[c.id] !== 'deleted') };
+    const gone = new Set(deletedIds(p.statuses));
+    loaded = { ...loaded, chats: loaded.chats.filter((c) => !gone.has(c.id)) };
     return true;
   }
 
