@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { renderPanel } from '../testing/render-panel';
+import { renderPanel, waitOutCountdown } from '../testing/render-panel';
 import { CHATGPT_ORIGIN, createFakeChatGpt, makeChatGptChats } from '../testing/fake-chatgpt';
 
 /** The unchanged panel, engine and Selection over the ChatGPT Adapter and a fake chatgpt.com. */
@@ -47,6 +47,7 @@ describe('Side panel: running a Purge on ChatGPT', () => {
 
     await panel.user.click(screen.getByRole('button', { name: 'Delete' }));
     await panel.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete 2 chats' }));
+    await waitOutCountdown();
     await first.reached;
     expect(fake.requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
     first.release();

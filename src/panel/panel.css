@@ -89,6 +89,11 @@ button.danger:disabled {
   font-size: 16px;
   margin: 0 0 8px;
 }
+.confirm .warning {
+  color: #b3261e;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
 .confirm-titles {
   max-height: 60vh;
   overflow: auto;

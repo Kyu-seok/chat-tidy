@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { renderPanel } from '../testing/render-panel';
+import { renderPanel, waitOutCountdown } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
 import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
 
@@ -46,6 +46,35 @@ describe('Side panel: confirming a Purge', () => {
     expect(claude.requests.filter((r) => r.method !== 'GET')).toHaveLength(0);
   });
 
+  it('warns when the Selection includes the Chat open in the tab, and deletes it last', async () => {
+    const claude = claudeWith(3);
+    const open = claude.chats('org-1')[0]!.uuid;
+    const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/chat/${open}`, platform: claude });
+    await tick(user, 'Chat 1', 'Chat 2');
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete 2 chats?' });
+    expect(within(dialog).getByText('Includes the chat you have open')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete 2 chats' }));
+    await waitOutCountdown();
+    expect(await screen.findByText('2 deleted')).toBeInTheDocument();
+    const [batch] = claude.requests.filter((r) => r.method === 'POST');
+    expect((batch!.body as { conversation_uuids: string[] }).conversation_uuids.at(-1)).toBe(open);
+  });
+
+  it('gives no open-Chat warning when the open Chat is not selected', async () => {
+    const claude = claudeWith(3);
+    const open = claude.chats('org-1')[0]!.uuid;
+    const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/chat/${open}`, platform: claude });
+    await tick(user, 'Chat 2');
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete 1 chat?' });
+    expect(within(dialog).queryByText('Includes the chat you have open')).not.toBeInTheDocument();
+  });
+
   it('offers Delete only once something is selected', async () => {
     renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claudeWith(2) });
     expect(await screen.findByRole('button', { name: 'Delete' })).toBeDisabled();
@@ -58,6 +87,7 @@ async function confirmPurge(user: ReturnType<typeof renderPanel>['user'], label:
   await user.click(screen.getByRole('button', { name: 'Delete' }));
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: label }));
+  await waitOutCountdown();
 }
 
 function row(title: string) {
@@ -138,7 +168,7 @@ describe('Side panel: running a Purge on Claude', () => {
     expect(within(row('Chat 2')).getByText('Failed')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(await screen.findByRole('checkbox', { name: 'Chat 2' })).toBeChecked();
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
   });
 
   it('reloads the Platform tab only when asked', async () => {
