@@ -41,4 +41,27 @@ describe('Side panel: Protected Chats', () => {
     expect(screen.getByRole('checkbox', { name: 'Starred four' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Plain three' })).toBeChecked();
   });
+
+  it('a shift-click range skips Protected Chats, even at its ends', async () => {
+    const { user } = openPanel();
+    await user.click(await screen.findByRole('checkbox', { name: 'Plain one' }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Starred four' }));
+    await user.keyboard('{/Shift}');
+
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    const checked = screen.getAllByRole('checkbox', { checked: true }).map((b) => b.closest('label')?.textContent);
+    expect(checked).toEqual(['Plain one', 'Plain three']);
+  });
+
+  it('a Protected Chat ticked on its own joins the Selection alongside a bulk selection', async () => {
+    const { user } = openPanel();
+    await user.click(await screen.findByRole('button', { name: 'Select all visible' }));
+    expect(await screen.findByText('3 selected')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Starred two' }));
+
+    expect(await screen.findByText('4 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Starred two' })).toBeChecked();
+  });
 });
