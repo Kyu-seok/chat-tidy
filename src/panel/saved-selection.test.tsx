@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { renderPanel } from '../testing/render-panel';
+import { renderPanel, waitOutCountdown } from '../testing/render-panel';
 import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats, type FakeClaude } from '../testing/fake-claude';
 
 function claudeWith(count: number) {
@@ -100,6 +100,7 @@ describe('Side panel: the Selection is saved', () => {
     await panel.user.click(screen.getByRole('button', { name: 'Delete' }));
     const firstBatch = claude.hold(deleteMany);
     await panel.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete 52 chats' }));
+    await waitOutCountdown();
     await firstBatch.reached;
     const secondBatch = claude.hold(deleteMany);
     firstBatch.release();
@@ -116,6 +117,7 @@ describe('Side panel: the Selection is saved', () => {
 
     await resumed.user.click(screen.getByRole('button', { name: 'Delete' }));
     await resumed.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete 2 chats' }));
+    await waitOutCountdown();
     expect(await screen.findByText('2 deleted')).toBeInTheDocument();
     expect(claude.chats('org-1').map((c) => c.name)).toEqual(['Chat 53', 'Chat 54', 'Chat 55']);
   });
@@ -128,6 +130,7 @@ describe('Side panel: the Selection is saved', () => {
     await panel.user.click(screen.getByRole('button', { name: 'Delete' }));
     const firstBatch = claude.hold(deleteMany);
     await panel.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete 52 chats' }));
+    await waitOutCountdown();
     await firstBatch.reached;
     const secondBatch = claude.hold(deleteMany);
     firstBatch.release();
