@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { renderPanel } from '../testing/render-panel';
+import { CLAUDE_ORIGIN, createFakeClaude, type FakeClaudeChat } from '../testing/fake-claude';
+
+const CHATS: FakeClaudeChat[] = [
+  { uuid: 'c-1', name: 'Plain one', updated_at: '2026-11-05T00:00:00.000000Z' },
+  { uuid: 'c-2', name: 'Starred two', updated_at: '2026-11-04T00:00:00.000000Z', is_starred: true },
+  { uuid: 'c-3', name: 'Plain three', updated_at: '2026-11-03T00:00:00.000000Z' },
+  { uuid: 'c-4', name: 'Starred four', updated_at: '2026-11-02T00:00:00.000000Z', is_starred: true },
+  { uuid: 'c-5', name: 'Plain five', updated_at: '2026-11-01T00:00:00.000000Z' },
+];
+
+function openPanel() {
+  const claude = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: CHATS }] });
+  return renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
+}
+
+function row(title: string) {
+  return screen.getByRole('listitem', { name: title });
+}
+
+describe('Side panel: Protected Chats', () => {
+  it('starred Claude Chats show a Protected badge; others do not', async () => {
+    openPanel();
+    await screen.findByRole('checkbox', { name: 'Plain one' });
+
+    expect(within(row('Starred two')).getByText('Protected')).toBeInTheDocument();
+    expect(within(row('Starred four')).getByText('Protected')).toBeInTheDocument();
+    expect(within(row('Plain one')).queryByText('Protected')).not.toBeInTheDocument();
+  });
+});
