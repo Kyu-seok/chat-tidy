@@ -60,7 +60,8 @@ export function createClaudeAdapter(page: PageContext, request: RequestFn): Plat
   }
 
   async function listPage(workspace: Workspace, offset: number) {
-    const path = `/api/organizations/${encodeURIComponent(workspace.id)}/chat_conversations_v2?limit=${PAGE_SIZE}&offset=${offset}`;
+    // Archived Chats are left out, as in claude.ai's own list (and ChatGPT's `is_archived=false`).
+    const path = `/api/organizations/${encodeURIComponent(workspace.id)}/chat_conversations_v2?limit=${PAGE_SIZE}&offset=${offset}&archived=false`;
     const endpoint = endpointOf('GET', path);
     const res = await send(request, path, { credentials: 'include' });
     if (res.status !== 200) throw failureFor(res, endpoint);

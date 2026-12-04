@@ -3,7 +3,7 @@
 A Chrome extension for choosing which of your ChatGPT and Claude chats to delete, then deleting them in one go. Keep the chats that matter and clear out the rest, without the "delete all" button.
 
 - Opens as a side panel next to a chatgpt.com or claude.ai tab and works on the account (Workspace) active in that tab.
-- Lists every Chat in that Workspace: title, last-updated date and Project. It never reads message contents.
+- Lists every Chat in that Workspace (archived Chats are left out, as in the Platforms' own lists): title, last-updated date and Project. It never reads message contents.
 - Build a Selection quickly: tick single Chats, shift-click a range, search by title, filter by date, show or hide Projects, "select all visible".
 - Starred (Claude) and pinned (ChatGPT) Chats are Protected: bulk selection skips them; you can still tick one on its own.
 - A confirmation screen, then a 5-second Undo, then the Purge.

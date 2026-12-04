@@ -60,6 +60,18 @@ describe('Claude Adapter: Chats', () => {
     ]);
   });
 
+  it('leaves out archived Chats, as claude.ai\'s own list does', async () => {
+    const [kept, archived] = makeClaudeChats(2);
+    const fake = createFakeClaude({
+      orgs: [{ uuid: 'org-1', name: 'Personal', chats: [kept!, { ...archived!, is_archived: true }] }],
+    });
+    const adapter = adapterOn(fake);
+
+    const { chats } = await adapter.listChats(await adapter.getWorkspace());
+
+    expect(chats.map((c) => c.id)).toEqual([kept!.uuid]);
+  });
+
   it('identifies the Chat open in the tab from its current URL', () => {
     const [chat] = makeClaudeChats(1);
     const fake = createFakeClaude();
