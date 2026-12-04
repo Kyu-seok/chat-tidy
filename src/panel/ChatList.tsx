@@ -30,16 +30,32 @@ export function ChatBrowser({ chats, selectedIds, send, statuses }: ChatBrowserP
           ? `${count.format(chats.length)} Chats`
           : `Showing ${count.format(visible.length)} of ${count.format(chats.length)} Chats`}
       </p>
-      {statuses === undefined && <SelectionBar selected={selectedIds.length} send={send} />}
+      {statuses === undefined && <SelectionBar selected={selectedIds.length} visibleIds={visible.map((c) => c.id)} send={send} />}
       <ChatList chats={visible} selected={selected} send={send} statuses={statuses} />
     </>
   );
 }
 
-export function SelectionBar({ selected, send }: { selected: number; send: SendCommand }) {
+export function SelectionBar({
+  selected,
+  visibleIds,
+  send,
+}: {
+  selected: number;
+  /** The visible Chats, in list order: what "Select all visible" adds. */
+  visibleIds: string[];
+  send: SendCommand;
+}) {
   return (
     <div className="selection-bar">
       <span>{count.format(selected)} selected</span>
+      <button
+        type="button"
+        onClick={() => send({ type: 'chattidy/selectMany', ids: visibleIds })}
+        disabled={visibleIds.length === 0}
+      >
+        Select all visible
+      </button>
       <button type="button" onClick={() => send({ type: 'chattidy/clearSelection' })} disabled={selected === 0}>
         Clear
       </button>

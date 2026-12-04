@@ -26,3 +26,11 @@ export function without(selection: Selection, ids: Iterable<string>): Selection 
   for (const id of ids) next.delete(id);
   return next;
 }
+
+/** Bulk selection: adds the IDs that belong to listed Chats. */
+export function addListed(selection: Selection, ids: Iterable<string>, chats: readonly Chat[]): Selection {
+  const listed = new Set(chats.map((c) => c.id));
+  const next = new Set(selection);
+  for (const id of ids) if (listed.has(id)) next.add(id);
+  return next;
+}

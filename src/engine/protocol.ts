@@ -30,6 +30,8 @@ export type PanelCommand =
   | { type: 'chattidy/load' }
   | { type: 'chattidy/getView' }
   | { type: 'chattidy/toggleChat'; id: string }
+  /** Bulk selection (range, select all visible): adds the listed IDs to the Selection. */
+  | { type: 'chattidy/selectMany'; ids: string[] }
   | { type: 'chattidy/clearSelection' }
   /** Opens the confirmation for the current Selection. */
   | { type: 'chattidy/requestPurge' }
@@ -44,6 +46,7 @@ const COMMANDS: ReadonlySet<string> = new Set<PanelCommand['type']>([
   'chattidy/load',
   'chattidy/getView',
   'chattidy/toggleChat',
+  'chattidy/selectMany',
   'chattidy/clearSelection',
   'chattidy/requestPurge',
   'chattidy/cancelPurge',

@@ -72,3 +72,34 @@ describe('Side panel: filters', () => {
     expect(visibleTitles()).toHaveLength(4);
   });
 });
+
+describe('Side panel: bulk selection', () => {
+  it('"Select all visible" adds every Chat matching the filters', async () => {
+    const { user } = openPanel();
+    await screen.findByRole('checkbox', { name: 'Recipe ideas' });
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search titles' }), 'test');
+    await user.click(screen.getByRole('button', { name: 'Select all visible' }));
+
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'test run' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Unit TEST plan' })).toBeChecked();
+  });
+
+  it('changing filters never removes Chats from the Selection, and the count includes hidden ones', async () => {
+    const { user } = openPanel();
+    await user.click(await screen.findByRole('checkbox', { name: 'Recipe ideas' }));
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+
+    const search = screen.getByRole('searchbox', { name: 'Search titles' });
+    await user.type(search, 'test');
+    await user.click(screen.getByRole('button', { name: 'Select all visible' }));
+    expect(await screen.findByText('3 selected')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Recipe ideas' })).not.toBeInTheDocument();
+
+    await user.clear(search);
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Recipe ideas' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Translate a letter' })).not.toBeChecked();
+  });
+});

@@ -8,7 +8,7 @@ import {
   type Workspace,
 } from '../platforms/adapter';
 import { adapterForPage, CONTENT_SCRIPT_HOSTS } from '../platforms/registry';
-import { emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
+import { addListed, emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
 import { createPurge, type PurgeMachine } from './purge';
 import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
@@ -111,6 +111,10 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       case 'chattidy/toggleChat':
         if (purge?.state.state !== 'idle' || !loaded?.chats.some((c) => c.id === command.id)) return;
         selection = toggle(selection, command.id);
+        return publishReady();
+      case 'chattidy/selectMany':
+        if (purge?.state.state !== 'idle' || !loaded) return;
+        selection = addListed(selection, command.ids, loaded.chats);
         return publishReady();
       case 'chattidy/clearSelection':
         if (purge?.state.state !== 'idle') return;
