@@ -102,7 +102,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       if (stale()) return;
       // Each Workspace has its own saved Selection; IDs no longer listed are dropped.
       const current =
-        loaded?.workspace.id === workspace.id ? selection : await store.load(a.platform, workspace.id);
+        loaded?.workspace.id === workspace.id ? selection : await store.load(a.platform, workspace.id).catch(() => emptySelection);
       if (stale()) return;
       loaded = { platformName, workspace, chats: list.chats, openChatId: list.openChatId };
       setSelection(keepListed(current, list.chats));
