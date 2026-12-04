@@ -9,6 +9,7 @@ import {
 } from '../platforms/adapter';
 import { adapterForPage, CONTENT_SCRIPT_HOSTS } from '../platforms/registry';
 import { emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
+import { createSelectionStore } from '../selection/selection-store';
 import { createPurge, type PurgeMachine } from './purge';
 import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
@@ -16,7 +17,8 @@ import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView 
  * The engine hosted by the content script in the Platform tab. All Platform
  * requests go out from here (ADR-0001); it keeps running with the panel closed.
  * It owns the loaded Chat list and the Selection; the side panel is a view of
- * it and sends commands.
+ * it and sends commands. The Selection is saved per (Platform, Workspace) on
+ * every change, so it survives reloads and an interrupted Purge.
  */
 
 export function contentScriptRunsOn(url: string): boolean {
@@ -44,12 +46,27 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
   let view: EngineView = adapter ? { phase: 'detecting' } : { phase: 'unsupported' };
   let loaded: Loaded | null = null;
   let selection: Selection = emptySelection;
+  const store = createSelectionStore(chrome.storage.local);
+  const save = (next: Selection) => {
+    if (adapter && loaded) store.save(adapter.platform, loaded.workspace.id, next).catch(() => {});
+  };
+  const setSelection = (next: Selection) => {
+    selection = next;
+    save(next);
+  };
   const purge: PurgeMachine | null =
     adapter &&
     createPurge(adapter, {
-      onChange: () => publishReady(),
+      onChange: (state) => {
+        // Saved as each batch lands, so a Purge cut short leaves exactly the
+        // undeleted Chats selected.
+        if (state.state === 'running') {
+          save(without(selection, Object.keys(state.statuses).filter((id) => state.statuses[id] === 'deleted')));
+        }
+        publishReady();
+      },
       // A fully successful Purge empties the Selection; failed Chats stay selected.
-      onFinished: (deletedIds) => (selection = without(selection, deletedIds)),
+      onFinished: (deletedIds) => setSelection(without(selection, deletedIds)),
     });
   let generation = 0;
   let seq = 0;
@@ -83,9 +100,12 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         if (!stale()) publish({ phase: 'loading', platformName, workspace, loaded: n });
       });
       if (stale()) return;
-      // A Selection never crosses Workspaces, and drops Chats no longer listed.
-      selection = loaded?.workspace.id === workspace.id ? keepListed(selection, list.chats) : emptySelection;
+      // Each Workspace has its own saved Selection; IDs no longer listed are dropped.
+      const current =
+        loaded?.workspace.id === workspace.id ? selection : await store.load(a.platform, workspace.id);
+      if (stale()) return;
       loaded = { platformName, workspace, chats: list.chats, openChatId: list.openChatId };
+      setSelection(keepListed(current, list.chats));
       publishReady();
     } catch (e) {
       if (stale()) return;
@@ -110,11 +130,11 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         return;
       case 'chattidy/toggleChat':
         if (purge?.state.state !== 'idle' || !loaded?.chats.some((c) => c.id === command.id)) return;
-        selection = toggle(selection, command.id);
+        setSelection(toggle(selection, command.id));
         return publishReady();
       case 'chattidy/clearSelection':
         if (purge?.state.state !== 'idle') return;
-        selection = emptySelection;
+        setSelection(emptySelection);
         return publishReady();
       case 'chattidy/requestPurge':
         // In list order, so the confirmation reads like the list.
