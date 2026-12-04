@@ -72,10 +72,10 @@ export function tally(statuses: PurgeStatuses) {
 }
 
 /** What a halted Purge tells the user (panel and notification). */
-export function haltMessage(platformName: string, kind: AdapterFailureKind): string {
-  return kind === 'RateLimited'
-    ? `${platformName} is limiting requests. Try again later.`
-    : `${platformName} changed something ChatTidy relies on. Nothing else was deleted. Check for an update.`;
+export function haltMessage(platformName: string, { kind, details }: HaltFailure): string {
+  if (kind === 'RateLimited') return `${platformName} is limiting requests. Try again later.`;
+  if (details.loggedOut) return `You've been logged out of ${platformName}. Log in and start the Purge again.`;
+  return `${platformName} changed something ChatTidy relies on. Nothing else was deleted. Check for an update.`;
 }
 
 export interface PurgeHooks {

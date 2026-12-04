@@ -39,7 +39,7 @@ export function startPurgeTracker(chrome: ChromeLike): { stop(): void } {
       purge.state === 'summary'
         ? summaryMessage(platformName, tally(purge.statuses))
         : purge.state === 'halted'
-          ? haltMessage(platformName, purge.failure.kind)
+          ? haltMessage(platformName, purge.failure)
           : null;
     if (!message) return;
     void chrome.notifications

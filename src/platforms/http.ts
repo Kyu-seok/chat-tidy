@@ -55,9 +55,13 @@ export function parseRetryAfter(header: string | null, now = Date.now()): number
   return Number.isNaN(date) ? undefined : Math.max(0, date - now);
 }
 
-/** The failure for a non-success status: 429 RateLimited, 404 NotFound, 5xx Transient, else ApiChanged. */
+/**
+ * The failure for a non-success status: 429 RateLimited, 404 NotFound, 5xx
+ * Transient, 401 logged out (ApiChanged), else ApiChanged.
+ */
 export function failureFor(res: JsonResponse, endpoint: string): AdapterFailure {
   const details: FailureDetails = { endpoint, status: res.status, shape: shapeOf(res.body) };
+  if (res.status === 401) return AdapterFailure.loggedOut(details);
   if (res.status === 429) return AdapterFailure.rateLimited(details, parseRetryAfter(res.headers.get('retry-after')));
   if (res.status === 404) return AdapterFailure.notFound(details);
   if (res.status >= 500) return AdapterFailure.transient(details);

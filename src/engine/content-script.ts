@@ -111,6 +111,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       publishReady();
     } catch (e) {
       if (stale()) return;
+      if (isAdapterFailure(e) && e.details.loggedOut) return publish({ phase: 'loggedOut', platformName });
       publish({
         phase: 'error',
         platformName,

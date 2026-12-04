@@ -80,7 +80,7 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
 
   async function currentSession(): Promise<Session> {
     const s = session ?? (await fetchSession());
-    if (!s) throw AdapterFailure.apiChanged({ endpoint: 'GET /api/auth/session', message: 'logged out' });
+    if (!s) throw AdapterFailure.loggedOut({ endpoint: 'GET /api/auth/session' });
     return s;
   }
 
@@ -213,7 +213,7 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
 
     async getWorkspace(): Promise<Workspace> {
       const s = await fetchSession();
-      if (!s) throw AdapterFailure.apiChanged({ endpoint: 'GET /api/auth/session', message: 'logged out' });
+      if (!s) throw AdapterFailure.loggedOut({ endpoint: 'GET /api/auth/session' });
       const path = '/backend-api/accounts/check/v4-2023-04-27';
       const endpoint = endpointOf('GET', path);
       const res = await api(s.accountId, path);

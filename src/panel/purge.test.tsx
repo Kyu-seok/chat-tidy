@@ -198,6 +198,27 @@ describe('Side panel: when a Purge goes wrong', () => {
     expect(claude.chats('org-1')).toHaveLength(60);
   });
 
+  it.each([401, 403] as const)(
+    'halts with a log-in message when the Claude session is lost mid-Purge (%i)',
+    async (status) => {
+      const claude = claudeWith(60);
+      const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
+      await tickFirst(55);
+      claude.setLoggedOut(status);
+      const before = claude.requests.length;
+
+      await confirmPurge(user, 'Delete 55 chats');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "You've been logged out of Claude. Log in and start the Purge again.",
+      );
+      // One delete_many, then nothing: no retry, no re-list.
+      expect(claude.requests.slice(before)).toHaveLength(1);
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      expect(await screen.findByText('55 selected')).toBeInTheDocument();
+    },
+  );
+
   it('"Retry failed" goes straight to the Undo countdown for only the failed Chats', async () => {
     const claude = claudeWith(4);
     claude.failNextDeleteMany(1);

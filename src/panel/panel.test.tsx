@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { renderPanel } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
+import { sessionInvalidBody } from '../testing/fixtures/claude';
 import { createFakeChrome } from '../testing/fake-chrome';
 import { Panel } from './Panel';
 import { CLAUDE_ORIGIN, createFakeClaude, listRequest, makeClaudeChats } from '../testing/fake-claude';
@@ -63,6 +64,13 @@ describe('Side panel: loading and empty states', () => {
 
   it('asks the user to log in first when logged out', async () => {
     renderPanel({ url: `${CLAUDE_ORIGIN}/login`, platform: createFakeClaude({ loggedOut: 403 }) });
+    expect(await screen.findByText('Log in to Claude first, then reopen ChatTidy.')).toBeInTheDocument();
+  });
+
+  it('asks the user to log in when the session ends while the Chats load', async () => {
+    const claude = createFakeClaude();
+    claude.script(listRequest, () => json(403, sessionInvalidBody));
+    renderPanel({ url: `${CLAUDE_ORIGIN}/new`, platform: claude });
     expect(await screen.findByText('Log in to Claude first, then reopen ChatTidy.')).toBeInTheDocument();
   });
 

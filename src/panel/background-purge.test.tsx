@@ -76,6 +76,23 @@ describe('Background Purge on ChatGPT', () => {
     ]);
   });
 
+  it('stops with a log-in message when the ChatGPT session is lost mid-Purge', async () => {
+    const fake = chatGptWith(10);
+    const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake });
+    await screen.findByRole('checkbox', { name: 'Chat 1' });
+    fake.setLoggedOut(true);
+
+    await purgeAll(panel, 10);
+    await advance(60_000);
+
+    const message = "You've been logged out of ChatGPT. Log in and start the Purge again.";
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(fake.chats()).toHaveLength(10);
+    // Deletes already in flight are answered; no more are sent, none retried.
+    expect(fake.requestsMatching(deleteRequest).length).toBeLessThanOrEqual(2);
+    await vi.waitFor(() => expect(panel.chrome.notifications.map((n) => n.message)).toEqual([message]));
+  });
+
   it('stops after repeated 429s with a try-later message and reconciles', async () => {
     const fake = chatGptWith(10);
     fake.script(deleteRequest, () => json(429, { detail: 'Too many requests' }, { 'retry-after': '5' }), {

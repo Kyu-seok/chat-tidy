@@ -111,6 +111,11 @@ export interface FailureDetails {
   /** Shape of the unexpected response (keys/types only, no values). */
   shape?: string;
   message?: string;
+  /**
+   * The session ended (the user logged out, or it expired). Kept as ApiChanged,
+   * so nothing more is sent, but the user is asked to log in again instead.
+   */
+  loggedOut?: true;
 }
 
 /** Every Adapter failure is one of four kinds. */
@@ -138,6 +143,9 @@ export class AdapterFailure extends Error {
   }
   static apiChanged(details: FailureDetails) {
     return new AdapterFailure('ApiChanged', details);
+  }
+  static loggedOut(details: FailureDetails) {
+    return new AdapterFailure('ApiChanged', { ...details, loggedOut: true });
   }
 }
 

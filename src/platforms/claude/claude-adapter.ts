@@ -10,7 +10,7 @@ import {
   type RequestFn,
   type Workspace,
 } from '../adapter';
-import { apiChanged, endpointOf, failureFor, isRecord, send, type JsonResponse } from '../http';
+import { apiChanged, endpointOf, failureFor as httpFailureFor, isRecord, send, shapeOf, type JsonResponse } from '../http';
 
 /**
  * Claude Adapter. Endpoints and shapes: docs/research/platform-apis.md and the
@@ -85,7 +85,7 @@ export function createClaudeAdapter(page: PageContext, request: RequestFn): Plat
 
     async getWorkspace(): Promise<Workspace> {
       const orgs = await fetchOrgs();
-      if (orgs === null) throw AdapterFailure.apiChanged({ endpoint: 'GET /api/organizations', message: 'logged out' });
+      if (orgs === null) throw AdapterFailure.loggedOut({ endpoint: 'GET /api/organizations' });
       const chatOrgs = orgs.filter((o) => o.capabilities.includes('chat'));
       const cookie = activeOrgCookie();
       // Trust the cookie only if it names a returned org; else a sole chat org.
@@ -148,6 +148,13 @@ export function createClaudeAdapter(page: PageContext, request: RequestFn): Plat
       });
     },
   };
+}
+
+/** Like the shared rule, plus Claude's 403 for an ended session. */
+function failureFor(res: JsonResponse, endpoint: string): AdapterFailure {
+  return isLoggedOut(res)
+    ? AdapterFailure.loggedOut({ endpoint, status: res.status, shape: shapeOf(res.body) })
+    : httpFailureFor(res, endpoint);
 }
 
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');

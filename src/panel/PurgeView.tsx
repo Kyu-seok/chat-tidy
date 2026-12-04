@@ -89,7 +89,7 @@ export function PurgeHalted({
 }) {
   return (
     <section className="purge-summary" aria-label="Purge stopped">
-      <p role="alert">{haltMessage(platformName, failure.kind)}</p>
+      <p role="alert">{haltMessage(platformName, failure)}</p>
       <div className="actions">
         <CopyErrorDetails platformName={platformName} failure={failure} />
         <button type="button" onClick={() => send({ type: 'chattidy/dismissSummary' })}>
