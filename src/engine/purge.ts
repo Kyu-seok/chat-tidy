@@ -19,7 +19,8 @@ import {
  *   running → reconciling → summary   (after any failure: re-list the Platform)
  *   running → halted → idle            (ApiChanged: stop, no further request)
  *   running → reconciling → halted     (RateLimited too often in a row)
- *   summary → confirming               (Retry failed: a new Purge of the failed Chats)
+ *   summary → countdown → running …    (Retry failed: a new Purge of the failed Chats;
+ *                                       the countdown's Undo is its safety net)
  */
 
 /** Seconds between confirming and the first delete request; Undo is offered meanwhile. */
@@ -100,8 +101,11 @@ export interface PurgeMachine {
   undo(): void;
   /** summary or halted → idle. */
   dismiss(): void;
-  /** summary → confirming, for a new Purge of only the failed Chats. */
-  retryFailed(): void;
+  /**
+   * summary → countdown → running → summary: a new Purge of only the failed
+   * Chats, without asking again (Undo stays available). Resolves like `confirm`.
+   */
+  retryFailed(): Promise<void>;
 }
 
 export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeMachine {
@@ -132,6 +136,14 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
         resolve(false);
       };
     });
+  }
+
+  /** Counts down, then deletes `ids` unless undone. */
+  async function start(ws: Workspace, ids: string[]) {
+    // The open Chat goes last, so it is in the final delete request.
+    const openChat = adapter.currentOpenChatId();
+    const order = [...ids.filter((id) => id !== openChat), ...ids.filter((id) => id === openChat)];
+    if (await countDown(ids)) await run(ws, order);
   }
 
   async function run(ws: Workspace, ids: string[]) {
@@ -321,12 +333,7 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
     },
     async confirm() {
       if (state.state !== 'confirming' || !workspace) return;
-      const ws = workspace;
-      const { ids } = state;
-      // The open Chat goes last, so it is in the final delete request.
-      const openChat = adapter.currentOpenChatId();
-      const order = [...ids.filter((id) => id !== openChat), ...ids.filter((id) => id === openChat)];
-      if (await countDown(ids)) await run(ws, order);
+      await start(workspace, state.ids);
     },
     undo() {
       if (state.state !== 'countdown') return;
@@ -339,11 +346,11 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
       workspace = null;
       go({ state: 'idle' });
     },
-    retryFailed() {
+    async retryFailed() {
       if (state.state !== 'summary' || !workspace) return;
       const { statuses } = state;
       const failed = Object.keys(statuses).filter((id) => statuses[id] === 'failed');
-      if (failed.length > 0) go({ state: 'confirming', ids: failed });
+      if (failed.length > 0) await start(workspace, failed);
     },
   };
 }

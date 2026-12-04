@@ -170,7 +170,8 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         return purge!.dismiss();
       case 'chattidy/retryFailed':
         if (purge?.state.state !== 'summary' || !dropDeleted()) return;
-        return purge.retryFailed();
+        void purge.retryFailed();
+        return;
       case 'chattidy/reloadPage':
         return reloadPage();
     }

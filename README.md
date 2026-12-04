@@ -9,7 +9,7 @@ A Chrome extension for choosing which of your ChatGPT and Claude chats to delete
 - A confirmation screen, then a 5-second Undo, then the Purge.
 - **Claude:** deletes in batches of 50 through the bulk delete Claude's own UI uses, so a Purge finishes almost at once.
 - **ChatGPT:** deletes one Chat per request with adaptive pacing (starts at 2 in flight, speeds up while requests succeed, backs off on a rate limit and honours `Retry-After`, stops after repeated rate limits). It runs in the tab in the background, with time left in the panel, a progress badge on the icon and a notification when it ends. Share links are revoked before each Chat is deleted.
-- After any error ChatTidy re-lists the Chats, so the summary shows what the Platform actually holds. "Retry failed" tries the failures again.
+- After any error ChatTidy re-lists the Chats, so the summary shows what the Platform actually holds. "Retry failed" deletes just the failures again, after the same 5-second Undo countdown (no second confirmation).
 - If a Platform answers in a way ChatTidy doesn't recognise, it stops at once and offers "Copy error details".
 
 Nothing leaves your browser: no server, no analytics, no accounts (see [PRIVACY.md](PRIVACY.md) and [ADR-0002](docs/adr/0002-no-backend-all-data-stays-local.md)). The extension asks only for access to `chatgpt.com` and `claude.ai`, plus `sidePanel`, `storage` and `notifications`.

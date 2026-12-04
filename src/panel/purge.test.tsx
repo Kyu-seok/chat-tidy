@@ -198,7 +198,7 @@ describe('Side panel: when a Purge goes wrong', () => {
     expect(claude.chats('org-1')).toHaveLength(60);
   });
 
-  it('"Retry failed" starts a new Purge of only the failed Chats', async () => {
+  it('"Retry failed" goes straight to the Undo countdown for only the failed Chats', async () => {
     const claude = claudeWith(4);
     claude.failNextDeleteMany(1);
     const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
@@ -208,13 +208,30 @@ describe('Side panel: when a Purge goes wrong', () => {
 
     await user.click(screen.getByRole('button', { name: 'Retry failed' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Delete 2 chats?' });
-    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Chat 2', 'Chat 3']);
-    await user.click(within(dialog).getByRole('button', { name: 'Delete 2 chats' }));
+    expect(await screen.findByRole('timer')).toHaveTextContent('Deleting 2 chats in 5');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitOutCountdown();
     expect(await screen.findByText('2 deleted')).toBeInTheDocument();
     expect(claude.chats('org-1').map((c) => c.name)).toEqual(['Chat 4']);
     expect(claude.deleteManyBatches().at(-1)).toHaveLength(2);
+  });
+
+  it('Undo during a retry\'s countdown deletes nothing and keeps the failed Chats selected', async () => {
+    const claude = claudeWith(4);
+    claude.failNextDeleteMany(1);
+    const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
+    await tick(user, 'Chat 1', 'Chat 2', 'Chat 3');
+    await confirmPurge(user, 'Delete 3 chats');
+    expect(await screen.findByText('1 deleted · 2 failed')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry failed' }));
+    await screen.findByRole('timer');
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    await waitOutCountdown();
+    expect(claude.deleteManyBatches()).toHaveLength(1);
+    expect(claude.chats('org-1').map((c) => c.name)).toEqual(['Chat 2', 'Chat 3', 'Chat 4']);
   });
 
   it('offers "Retry failed" only when something failed', async () => {
