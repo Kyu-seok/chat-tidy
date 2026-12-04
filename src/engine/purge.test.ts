@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPurge, type PurgeMachine, type PurgeState } from './purge';
 import { createClaudeAdapter } from '../platforms/claude/claude-adapter';
-import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
+import { CLAUDE_ORIGIN, claudeWith, deleteManyRequest } from '../testing/fake-claude';
 import { json } from '../testing/fake-platform';
 
 /** The Purge engine driven directly, over the real Claude Adapter and a fake claude.ai. */
 async function setup(chatCount: number) {
-  const claude = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(chatCount) }] });
+  const claude = claudeWith(chatCount);
   const adapter = createClaudeAdapter({ url: () => `${CLAUDE_ORIGIN}/recents`, cookie: claude.cookie }, claude.request);
   const workspace = await adapter.getWorkspace();
   const states: PurgeState[] = [];
@@ -22,9 +22,6 @@ async function confirmAndWait(purge: PurgeMachine) {
   await vi.advanceTimersByTimeAsync(5_000);
   await done;
 }
-
-const posts = (claude: Awaited<ReturnType<typeof setup>>['claude']) =>
-  claude.requests.filter((r) => r.method === 'POST');
 
 describe('Purge engine', () => {
   beforeEach(() => {
@@ -55,11 +52,11 @@ describe('Purge engine', () => {
     purge.request(workspace, ids);
     const done = purge.confirm();
     await vi.advanceTimersByTimeAsync(4_999);
-    expect(posts(claude)).toHaveLength(0);
+    expect(claude.deleteManyBatches()).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(1);
     await done;
-    expect(posts(claude)).toHaveLength(1);
+    expect(claude.deleteManyBatches()).toHaveLength(1);
     expect(claude.chats('org-1')).toHaveLength(0);
   });
 
@@ -74,7 +71,7 @@ describe('Purge engine', () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(purge.state).toEqual({ state: 'idle' });
-    expect(posts(claude)).toHaveLength(0);
+    expect(claude.deleteManyBatches()).toEqual([]);
     expect(finished).toEqual([]);
     expect(claude.chats('org-1')).toHaveLength(2);
   });
@@ -88,12 +85,12 @@ describe('Purge engine', () => {
 
     expect(purge.state).toEqual({ state: 'idle' });
     expect(claude.chats('org-1')).toHaveLength(2);
-    expect(claude.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
+    expect(claude.deleteManyBatches()).toEqual([]);
   });
 
   it('marks a batch failed when its request fails, and carries on with the next', async () => {
     const { claude, purge, workspace, ids, finished } = await setup(60);
-    claude.script({ method: 'POST', path: /delete_many$/ }, () => json(500, { type: 'error' }));
+    claude.script(deleteManyRequest, () => json(500, { type: 'error' }));
 
     purge.request(workspace, ids);
     await confirmAndWait(purge);
@@ -116,7 +113,7 @@ describe('Purge engine', () => {
     purge.request(workspace, ids, open);
     await confirmAndWait(purge);
 
-    const batches = posts(claude).map((r) => (r.body as { conversation_uuids: string[] }).conversation_uuids);
+    const batches = claude.deleteManyBatches();
     expect(batches.map((b) => b.length)).toEqual([50, 10]);
     expect(batches[0]).not.toContain(open);
     expect(batches[1]!.at(-1)).toBe(open);
@@ -129,9 +126,7 @@ describe('Purge engine', () => {
     purge.request(workspace, ids.slice(1), ids[0]);
     await confirmAndWait(purge);
 
-    expect(posts(claude).map((r) => (r.body as { conversation_uuids: string[] }).conversation_uuids)).toEqual([
-      ids.slice(1),
-    ]);
+    expect(claude.deleteManyBatches()).toEqual([ids.slice(1)]);
   });
 
   it('after a partial 500, re-lists Claude and marks each Chat by whether it still exists', async () => {
@@ -169,7 +164,7 @@ describe('Purge engine', () => {
 
   it('halts on ApiChanged before any further request, with error details and no Chat titles', async () => {
     const { claude, purge, workspace, ids, states, finished } = await setup(120);
-    claude.script({ method: 'POST', path: /delete_many$/ }, () => json(200, { ok: true }));
+    claude.script(deleteManyRequest, () => json(200, { ok: true }));
     const before = claude.requests.length;
 
     purge.request(workspace, ids);

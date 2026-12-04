@@ -6,7 +6,7 @@ import {
   organizationTemplate,
   sessionInvalidBody,
 } from './fixtures/claude';
-import { createFakePlatform, json, type FakePlatform, type FakeRequest } from './fake-platform';
+import { createFakePlatform, json, type FakePlatform, type FakeRequest, type RequestMatcher } from './fake-platform';
 
 /**
  * A stateful fake claude.ai: it holds organizations and their Chats, serves
@@ -15,6 +15,11 @@ import { createFakePlatform, json, type FakePlatform, type FakeRequest } from '.
  */
 
 export const CLAUDE_ORIGIN = 'https://claude.ai';
+
+/** Claude's listing request (one page of Chats). */
+export const listRequest: RequestMatcher = { method: 'GET', path: /\/chat_conversations_v2$/ };
+/** Claude's batch delete request. */
+export const deleteManyRequest: RequestMatcher = { method: 'POST', path: /\/chat_conversations\/delete_many$/ };
 
 export interface FakeClaudeChat {
   uuid: string;
@@ -48,6 +53,10 @@ export interface FakeClaude extends FakePlatform {
   /** The Chats the org currently holds (what the Platform "really" has). */
   chats(orgUuid?: string): FakeClaudeChat[];
   addChats(orgUuid: string, chats: FakeClaudeChat[]): void;
+  /** Deletes Chats on "claude.ai itself", outside ChatTidy. */
+  removeChats(orgUuid: string, uuids: string[]): void;
+  /** The Chat ids each `delete_many` request carried, in order. */
+  deleteManyBatches(): string[][];
   setActiveOrg(uuid: string | null): void;
   setLoggedOut(value: false | 401 | 403): void;
   /**
@@ -58,6 +67,11 @@ export interface FakeClaude extends FakePlatform {
 }
 
 export const DEFAULT_ORG_UUID = organizationTemplate.uuid;
+
+/** A fake claude.ai with one org (`org-1`, "Personal") holding `count` Chats named "Chat 1"… */
+export function claudeWith(count: number): FakeClaude {
+  return createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(count) }] });
+}
 
 /** `count` Chats, newest first, with deterministic ids/titles/dates. */
 export function makeClaudeChats(count: number, prefix = 'Chat'): FakeClaudeChat[] {
@@ -101,6 +115,14 @@ export function createFakeClaude(options: FakeClaudeOptions = {}): FakeClaude {
     return chats;
   };
 
+  const remove = (orgUuid: string, uuids: string[]) => {
+    const chats = orgOf(orgUuid);
+    for (const id of uuids) {
+      const i = chats.findIndex((c) => c.uuid === id);
+      if (i >= 0) chats.splice(i, 1);
+    }
+  };
+
   const route = (req: FakeRequest): Response => {
     if (loggedOut === 401) return json(401, sessionInvalidBody);
     if (loggedOut === 403) return json(403, sessionInvalidBody);
@@ -139,7 +161,7 @@ export function createFakeClaude(options: FakeClaudeOptions = {}): FakeClaude {
     m = p.match(/^\/api\/organizations\/([^/]+)\/chat_conversations\/delete_many$/);
     if (req.method === 'POST' && m) {
       const chats = orgOf(m[1]!);
-      const ids = (req.body as { conversation_uuids?: string[] } | undefined)?.conversation_uuids ?? [];
+      const ids = uuidsOf(req);
       const deleted: string[] = [];
       for (const id of ids) {
         const i = chats.findIndex((c) => c.uuid === id);
@@ -172,19 +194,19 @@ export function createFakeClaude(options: FakeClaudeOptions = {}): FakeClaude {
     cookie: () => (activeOrg ? `anthropic-device-id=dev-synthetic; lastActiveOrg=${encodeURIComponent(activeOrg)}` : ''),
     chats: (orgUuid = orgs[0]!.uuid) => [...orgOf(orgUuid)],
     addChats: (orgUuid, chats) => orgOf(orgUuid).push(...chats),
+    removeChats: remove,
+    deleteManyBatches: () => platform.requestsMatching(deleteManyRequest).map(uuidsOf),
     setActiveOrg: (uuid) => (activeOrg = uuid),
     setLoggedOut: (v) => (loggedOut = v),
     failNextDeleteMany(deleteCount, status = 500) {
-      platform.script({ method: 'POST', path: /\/chat_conversations\/delete_many$/ }, (req) => {
+      platform.script(deleteManyRequest, (req) => {
         const m = req.url.pathname.match(/^\/api\/organizations\/([^/]+)\//)!;
-        const chats = orgOf(m[1]!);
-        const ids = (req.body as { conversation_uuids?: string[] } | undefined)?.conversation_uuids ?? [];
-        for (const id of ids.slice(0, deleteCount)) {
-          const i = chats.findIndex((c) => c.uuid === id);
-          if (i >= 0) chats.splice(i, 1);
-        }
+        remove(m[1]!, uuidsOf(req).slice(0, deleteCount));
         return json(status, { type: 'error', error: { type: 'api_error', message: 'Internal server error' }, request_id: 'req_synthetic' }, { 'x-should-retry': 'true' });
       });
     },
   };
 }
+
+const uuidsOf = (req: FakeRequest) =>
+  (req.body as { conversation_uuids?: string[] } | undefined)?.conversation_uuids ?? [];

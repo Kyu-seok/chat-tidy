@@ -42,6 +42,8 @@ export interface FakePlatform {
   readonly request: RequestFn;
   /** Every request the Adapter made, in order. */
   readonly requests: FakeRequest[];
+  /** The requests that matched `matcher`, in order. */
+  requestsMatching(matcher: RequestMatcher): FakeRequest[];
   /** Answer matching requests with `handler` instead of the stateful route. */
   script(matcher: RequestMatcher, handler: FakeHandler, options?: ScriptOptions): void;
   /** Pause the next matching request until released (to observe mid-flight UI). */
@@ -55,8 +57,9 @@ export function json(status: number, body: unknown, headers: Record<string, stri
   });
 }
 
-function matches(m: RequestMatcher, req: FakeRequest): boolean {
-  if (m.method && m.method.toUpperCase() !== req.method) return false;
+/** Whether a request (method + URL) matches. */
+export function matchesRequest(m: RequestMatcher, req: { method: string; url: URL }): boolean {
+  if (m.method && m.method.toUpperCase() !== req.method.toUpperCase()) return false;
   for (const [k, v] of Object.entries(m.query ?? {})) if (req.url.searchParams.get(k) !== v) return false;
   return typeof m.path === 'string' ? m.path === req.url.pathname : m.path.test(req.url.pathname);
 }
@@ -87,14 +90,14 @@ export function createFakePlatform(origin: string, route: FakeHandler): FakePlat
     };
     requests.push(req);
 
-    const holdIndex = holds.findIndex((h) => matches(h.matcher, req));
+    const holdIndex = holds.findIndex((h) => matchesRequest(h.matcher, req));
     if (holdIndex >= 0) {
       const [hold] = holds.splice(holdIndex, 1);
       hold!.reached();
       await hold!.released;
     }
 
-    const script = scripts.find((s) => s.remaining > 0 && matches(s.matcher, req));
+    const script = scripts.find((s) => s.remaining > 0 && matchesRequest(s.matcher, req));
     if (script) {
       script.remaining -= 1;
       return script.handler(req);
@@ -105,6 +108,7 @@ export function createFakePlatform(origin: string, route: FakeHandler): FakePlat
   return {
     request,
     requests,
+    requestsMatching: (matcher) => requests.filter((r) => matchesRequest(matcher, r)),
     script(matcher, handler, options = {}) {
       scripts.push({ matcher, handler, remaining: options.times ?? 1 });
     },

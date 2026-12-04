@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
-import { renderPanel, waitOutCountdown } from '../testing/render-panel';
+import { act, screen } from '@testing-library/react';
+import { confirmPurge, renderPanel, type RenderedPanel } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
-import { CHATGPT_ORIGIN, createFakeChatGpt, makeChatGptChats } from '../testing/fake-chatgpt';
-import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
+import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, makeChatGptChats } from '../testing/fake-chatgpt';
+import { CLAUDE_ORIGIN, claudeWith } from '../testing/fake-claude';
 
 /**
  * A ChatGPT Purge paces itself and runs in the background (ADR-0003): the
@@ -11,21 +11,16 @@ import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fak
  * worker's badge and notification seen through the Chrome fakes.
  */
 
-const deleteChat = { method: 'DELETE', path: /^\/backend-api\/conversation\/id\// };
-
 function chatGptWith(count: number) {
   return createFakeChatGpt({ accounts: [{ id: 'acct-1', chats: makeChatGptChats(count) }] });
 }
 
 /** Selects every Chat and confirms; returns once deleting has started. */
-async function purgeAll(panel: ReturnType<typeof renderPanel>, count: number) {
+async function purgeAll(panel: RenderedPanel, count: number) {
   await screen.findByRole('checkbox', { name: 'Chat 1' });
   await panel.user.click(screen.getByRole('button', { name: 'Select all visible' }));
   expect(await screen.findByText(`${count} selected`)).toBeInTheDocument();
-  await panel.user.click(screen.getByRole('button', { name: 'Delete' }));
-  const label = `Delete ${count} chats`;
-  await panel.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: label }));
-  await waitOutCountdown();
+  await confirmPurge(panel.user, `Delete ${count} chats`);
 }
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -83,7 +78,7 @@ describe('Background Purge on ChatGPT', () => {
 
   it('stops after repeated 429s with a try-later message and reconciles', async () => {
     const fake = chatGptWith(10);
-    fake.script(deleteChat, () => json(429, { detail: 'Too many requests' }, { 'retry-after': '5' }), {
+    fake.script(deleteRequest, () => json(429, { detail: 'Too many requests' }, { 'retry-after': '5' }), {
       times: Infinity,
     });
     const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake });
@@ -104,15 +99,12 @@ describe('Background Purge on ChatGPT', () => {
 
 describe('Claude Purge pacing', () => {
   it('still sends fixed chunks of 50 back to back, with no notification', async () => {
-    const claude = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(120) }] });
+    const claude = claudeWith(120);
     const panel = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
     await purgeAll(panel, 120);
 
     expect(await screen.findByText('120 deleted')).toBeInTheDocument();
-    const posts = claude.requests.filter((r) => r.method === 'POST');
-    expect(posts.map((r) => (r.body as { conversation_uuids: string[] }).conversation_uuids.length)).toEqual([
-      50, 50, 20,
-    ]);
+    expect(claude.deleteManyBatches().map((b) => b.length)).toEqual([50, 50, 20]);
     expect(progressText()).not.toMatch(/left/);
     await vi.waitFor(() => expect(panel.chrome.badgeText(panel.tab.id)).toBe(''));
     expect(panel.chrome.notifications).toEqual([]);

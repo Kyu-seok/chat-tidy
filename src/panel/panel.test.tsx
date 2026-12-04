@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import { renderPanel } from '../testing/render-panel';
 import { createFakeChrome } from '../testing/fake-chrome';
 import { Panel } from './Panel';
-import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
+import { CLAUDE_ORIGIN, createFakeClaude, listRequest, makeClaudeChats } from '../testing/fake-claude';
 
 describe('Side panel on claude.ai', () => {
   it('shows the Workspace name and every Chat with its date and Project', async () => {
@@ -42,7 +42,7 @@ describe('Side panel on claude.ai', () => {
 describe('Side panel: loading and empty states', () => {
   it('shows a running count while pages arrive, then the full list', async () => {
     const claude = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(1240) }] });
-    const lastPage = claude.hold({ path: /chat_conversations_v2$/, query: { offset: '1200' } });
+    const lastPage = claude.hold({ ...listRequest, query: { offset: '1200' } });
 
     renderPanel({ url: `${CLAUDE_ORIGIN}/new`, platform: claude });
 
@@ -67,7 +67,7 @@ describe('Side panel: loading and empty states', () => {
 
   it('explains plainly when Claude changed its API', async () => {
     const claude = createFakeClaude();
-    claude.script({ path: /chat_conversations_v2$/ }, () => new Response('{"conversations":[]}', { status: 200 }));
+    claude.script(listRequest, () => new Response('{"conversations":[]}', { status: 200 }));
     renderPanel({ url: `${CLAUDE_ORIGIN}/new`, platform: claude });
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Claude changed something ChatTidy relies on. Nothing was deleted. Check for an update.',

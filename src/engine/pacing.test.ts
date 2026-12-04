@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPurge, type PurgeMachine, type PurgeState } from './purge';
 import type { RequestFn } from '../platforms/adapter';
 import { createChatGptAdapter } from '../platforms/chatgpt/chatgpt-adapter';
-import { CHATGPT_ORIGIN, createFakeChatGpt, makeChatGptChats } from '../testing/fake-chatgpt';
-import { json } from '../testing/fake-platform';
+import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, makeChatGptChats } from '../testing/fake-chatgpt';
+import { json, matchesRequest } from '../testing/fake-platform';
 
 /**
  * Adaptive pacing (ADR-0003), driven through the Purge engine over the real
@@ -13,7 +13,7 @@ import { json } from '../testing/fake-platform';
  */
 
 const isDelete = (path: string, init?: RequestInit) =>
-  init?.method === 'DELETE' && path.startsWith('/backend-api/conversation/id/');
+  matchesRequest(deleteRequest, { method: init?.method ?? 'GET', url: new URL(path, CHATGPT_ORIGIN) });
 
 const tooMany = (retryAfter?: string) =>
   json(429, { detail: 'Too many requests' }, retryAfter ? { 'retry-after': retryAfter } : {});

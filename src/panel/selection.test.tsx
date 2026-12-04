@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderPanel } from '../testing/render-panel';
-import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
-
-function claudeWith(count: number) {
-  return createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(count) }] });
-}
+import { CLAUDE_ORIGIN, claudeWith, createFakeClaude } from '../testing/fake-claude';
 
 describe('Side panel: building a Selection', () => {
   it('ticking and unticking Chats updates a live count', async () => {

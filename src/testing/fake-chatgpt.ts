@@ -8,7 +8,7 @@ import {
   sidebarItemTemplate,
   unauthorizedBody,
 } from './fixtures/chatgpt';
-import { createFakePlatform, json, type FakePlatform, type FakeRequest } from './fake-platform';
+import { createFakePlatform, json, type FakePlatform, type FakeRequest, type RequestMatcher } from './fake-platform';
 
 /**
  * A stateful fake chatgpt.com: accounts (personal or Team Workspaces) holding
@@ -22,6 +22,9 @@ import { createFakePlatform, json, type FakePlatform, type FakeRequest } from '.
 
 export const CHATGPT_ORIGIN = 'https://chatgpt.com';
 export const DEVICE_ID = 'dev-synthetic';
+
+/** ChatGPT's delete request for one Chat. */
+export const deleteRequest: RequestMatcher = { method: 'DELETE', path: /^\/backend-api\/conversation\/id\// };
 
 export interface FakeChatGptChat {
   id: string;

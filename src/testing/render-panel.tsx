@@ -1,5 +1,5 @@
-import { vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { expect, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { PageContext, RequestFn } from '../platforms/adapter';
 import { contentScriptRunsOn, startContentScript } from '../engine/content-script';
@@ -57,6 +57,39 @@ export function renderPanel(options: RenderPanelOptions) {
       view = render(<Panel chrome={chrome.extensionContext()} />);
     },
   };
+}
+
+export type RenderedPanel = ReturnType<typeof renderPanel>;
+type User = RenderedPanel['user'];
+
+/** Ticks Chats by title, then waits for the Selection count to show them all. */
+export async function tick(user: User, ...titles: string[]) {
+  for (const t of titles) await user.click(await screen.findByRole('checkbox', { name: t }));
+  expect(await screen.findByText(`${titles.length} selected`)).toBeInTheDocument();
+}
+
+/** Ticks the first `count` Chats quickly (one click each, without user-event's pacing). */
+export async function tickFirst(count: number) {
+  await screen.findAllByRole('checkbox');
+  for (const box of screen.getAllByRole('checkbox').slice(0, count)) fireEvent.click(box);
+  expect(await screen.findByText(`${count} selected`)).toBeInTheDocument();
+}
+
+/** A Chat's row in the list. */
+export function row(title: string) {
+  return screen.getByRole('listitem', { name: title });
+}
+
+/** Opens the confirmation for the Selection and confirms with `label`; the Undo countdown starts. */
+export async function startPurge(user: User, label: string) {
+  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: label }));
+}
+
+/** Confirms the Selection with `label` and lets the countdown run out, so the Purge starts. */
+export async function confirmPurge(user: User, label: string) {
+  await startPurge(user, label);
+  await waitOutCountdown();
 }
 
 /** A fresh fake browser runs the background worker, as the extension would. */

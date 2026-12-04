@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { renderPanel } from '../testing/render-panel';
+import { renderPanel, row } from '../testing/render-panel';
 import { CLAUDE_ORIGIN, createFakeClaude, type FakeClaudeChat } from '../testing/fake-claude';
 
 const CHATS: FakeClaudeChat[] = [
@@ -14,10 +14,6 @@ const CHATS: FakeClaudeChat[] = [
 function openPanel() {
   const claude = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: CHATS }] });
   return renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
-}
-
-function row(title: string) {
-  return screen.getByRole('listitem', { name: title });
 }
 
 describe('Side panel: Protected Chats', () => {

@@ -1,24 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
-import { renderPanel, waitOutCountdown } from '../testing/render-panel';
+import { screen, within } from '@testing-library/react';
+import { confirmPurge, renderPanel, row, tick, tickFirst, waitOutCountdown } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
-import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
-
-function claudeWith(count: number) {
-  return createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(count) }] });
-}
-
-async function tick(user: ReturnType<typeof renderPanel>['user'], ...titles: string[]) {
-  for (const t of titles) await user.click(await screen.findByRole('checkbox', { name: t }));
-  expect(await screen.findByText(`${titles.length} selected`)).toBeInTheDocument();
-}
-
-/** Ticks many Chats quickly (one click each, without user-event's pacing). */
-async function tickMany(count: number) {
-  await screen.findByRole('checkbox', { name: 'Chat 1' });
-  for (const box of screen.getAllByRole('checkbox').slice(0, count)) fireEvent.click(box);
-  expect(await screen.findByText(`${count} selected`)).toBeInTheDocument();
-}
+import { CLAUDE_ORIGIN, claudeWith, createFakeClaude, deleteManyRequest, makeClaudeChats } from '../testing/fake-claude';
 
 describe('Side panel: confirming a Purge', () => {
   it('lists the selected titles and the total', async () => {
@@ -59,8 +43,7 @@ describe('Side panel: confirming a Purge', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete 2 chats' }));
     await waitOutCountdown();
     expect(await screen.findByText('2 deleted')).toBeInTheDocument();
-    const [batch] = claude.requests.filter((r) => r.method === 'POST');
-    expect((batch!.body as { conversation_uuids: string[] }).conversation_uuids.at(-1)).toBe(open);
+    expect(claude.deleteManyBatches()[0]!.at(-1)).toBe(open);
   });
 
   it('gives no open-Chat warning when the open Chat is not selected', async () => {
@@ -80,19 +63,6 @@ describe('Side panel: confirming a Purge', () => {
     expect(await screen.findByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 });
-
-const deleteMany = { method: 'POST', path: /chat_conversations\/delete_many$/ };
-
-async function confirmPurge(user: ReturnType<typeof renderPanel>['user'], label: string) {
-  await user.click(screen.getByRole('button', { name: 'Delete' }));
-  const dialog = await screen.findByRole('dialog');
-  await user.click(within(dialog).getByRole('button', { name: label }));
-  await waitOutCountdown();
-}
-
-function row(title: string) {
-  return screen.getByRole('listitem', { name: title });
-}
 
 describe('Side panel: running a Purge on Claude', () => {
   it('tick → confirm → summary: the Chats are gone from Claude and the Selection is cleared', async () => {
@@ -118,23 +88,20 @@ describe('Side panel: running a Purge on Claude', () => {
   it('sends delete_many in chunks of at most 50', async () => {
     const claude = claudeWith(60);
     const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
-    await tickMany(60);
+    await tickFirst(60);
 
     await confirmPurge(user, 'Delete 60 chats');
 
     expect(await screen.findByText('60 deleted')).toBeInTheDocument();
-    const batches = claude.requests
-      .filter((r) => r.method === 'POST')
-      .map((r) => (r.body as { conversation_uuids: string[] }).conversation_uuids.length);
-    expect(batches).toEqual([50, 10]);
+    expect(claude.deleteManyBatches().map((b) => b.length)).toEqual([50, 10]);
     expect(claude.chats('org-1')).toHaveLength(0);
   });
 
   it('shows each row waiting, then deleted, as batches complete', async () => {
     const claude = claudeWith(55);
     const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
-    await tickMany(51);
-    const firstBatch = claude.hold(deleteMany);
+    await tickFirst(51);
+    const firstBatch = claude.hold(deleteManyRequest);
 
     await confirmPurge(user, 'Delete 51 chats');
     await firstBatch.reached;
@@ -142,7 +109,7 @@ describe('Side panel: running a Purge on Claude', () => {
     expect(within(row('Chat 51')).getByText('Waiting')).toBeInTheDocument();
     expect(within(row('Chat 52')).queryByText('Waiting')).not.toBeInTheDocument();
 
-    const secondBatch = claude.hold(deleteMany);
+    const secondBatch = claude.hold(deleteManyRequest);
     firstBatch.release();
     await secondBatch.reached;
     expect(await within(row('Chat 1')).findByText('Deleted')).toBeInTheDocument();
@@ -186,18 +153,16 @@ describe('Side panel: when a Purge goes wrong', () => {
     const claude = createFakeClaude({
       orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(60, 'Secret') }],
     });
-    claude.script(deleteMany, () => json(200, { conversations: [{ name: 'Secret 1' }] }));
+    claude.script(deleteManyRequest, () => json(200, { conversations: [{ name: 'Secret 1' }] }));
     const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
-    await screen.findByRole('checkbox', { name: 'Secret 1' });
-    for (const box of screen.getAllByRole('checkbox').slice(0, 55)) fireEvent.click(box);
-    expect(await screen.findByText('55 selected')).toBeInTheDocument();
+    await tickFirst(55);
 
     await confirmPurge(user, 'Delete 55 chats');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Claude changed something ChatTidy relies on. Nothing else was deleted. Check for an update.',
     );
-    expect(claude.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    expect(claude.deleteManyBatches()).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Copy error details' }));
     const copied = await navigator.clipboard.readText();
@@ -231,8 +196,7 @@ describe('Side panel: when a Purge goes wrong', () => {
     await waitOutCountdown();
     expect(await screen.findByText('2 deleted')).toBeInTheDocument();
     expect(claude.chats('org-1').map((c) => c.name)).toEqual(['Chat 4']);
-    const lastBatch = claude.requests.filter((r) => r.method === 'POST').at(-1)!.body as { conversation_uuids: string[] };
-    expect(lastBatch.conversation_uuids).toHaveLength(2);
+    expect(claude.deleteManyBatches().at(-1)).toHaveLength(2);
   });
 
   it('offers "Retry failed" only when something failed', async () => {
