@@ -114,3 +114,33 @@ button.danger:disabled {
   font-size: 12px;
   margin: 0 0 8px;
 }
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.filters input[type='search'] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.filters .dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.filters .dates label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.filters .projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #ddd;
+  font-size: 12px;
+}

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type { ChatPurgeStatus, PurgeStatuses } from '../engine/purge';
 import type { Chat } from '../platforms/adapter';
 import { noFilter, visibleChats, type ChatFilter } from '../selection/filter';
@@ -22,6 +22,16 @@ export function ChatBrowser({ chats, selectedIds, send, statuses }: ChatBrowserP
   const [filter, setFilter] = useState<ChatFilter>(noFilter);
   const visible = useMemo(() => visibleChats(chats, filter), [chats, filter]);
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
+  // The last-clicked row: one end of a shift-click range.
+  const anchor = useRef<string | null>(null);
+  const tick = (id: string, shiftKey: boolean) => {
+    const from = anchor.current === null ? -1 : visible.findIndex((c) => c.id === anchor.current);
+    const to = visible.findIndex((c) => c.id === id);
+    anchor.current = id;
+    if (!shiftKey || from < 0 || to < 0 || from === to) return send({ type: 'chattidy/toggleChat', id });
+    const range = visible.slice(Math.min(from, to), Math.max(from, to) + 1);
+    send({ type: 'chattidy/selectMany', ids: range.map((c) => c.id) });
+  };
   return (
     <>
       <FilterBar chats={chats} filter={filter} onChange={setFilter} />
@@ -30,8 +40,10 @@ export function ChatBrowser({ chats, selectedIds, send, statuses }: ChatBrowserP
           ? `${count.format(chats.length)} Chats`
           : `Showing ${count.format(visible.length)} of ${count.format(chats.length)} Chats`}
       </p>
-      {statuses === undefined && <SelectionBar selected={selectedIds.length} visibleIds={visible.map((c) => c.id)} send={send} />}
-      <ChatList chats={visible} selected={selected} send={send} statuses={statuses} />
+      {statuses === undefined && (
+        <SelectionBar selected={selectedIds.length} visibleIds={visible.map((c) => c.id)} send={send} />
+      )}
+      <ChatList chats={visible} selected={selected} onTick={tick} statuses={statuses} />
     </>
   );
 }
@@ -74,12 +86,13 @@ export function SelectionBar({
 export interface ChatListProps {
   chats: Chat[];
   selected: ReadonlySet<string>;
-  send: SendCommand;
+  /** A row's tick box was clicked, with or without Shift held. */
+  onTick: (id: string, shiftKey: boolean) => void;
   /** Each purged Chat's status while a Purge runs or is summarised; ticking is locked then. */
   statuses?: PurgeStatuses;
 }
 
-export function ChatList({ chats, selected, send, statuses }: ChatListProps) {
+export function ChatList({ chats, selected, onTick, statuses }: ChatListProps) {
   return (
     <ul className="chats">
       {chats.map((c) => (
@@ -89,7 +102,7 @@ export function ChatList({ chats, selected, send, statuses }: ChatListProps) {
           checked={selected.has(c.id)}
           locked={statuses !== undefined}
           status={statuses?.[c.id]}
-          send={send}
+          onTick={onTick}
         />
       ))}
     </ul>
@@ -103,13 +116,13 @@ function ChatRow({
   checked,
   locked,
   status,
-  send,
+  onTick,
 }: {
   chat: Chat;
   checked: boolean;
   locked: boolean;
   status: ChatPurgeStatus | undefined;
-  send: SendCommand;
+  onTick: ChatListProps['onTick'];
 }) {
   const titleId = useId();
   const title = chat.title || 'Untitled';
@@ -120,7 +133,7 @@ function ChatRow({
           type="checkbox"
           checked={checked}
           disabled={locked}
-          onChange={() => send({ type: 'chattidy/toggleChat', id: chat.id })}
+          onChange={(e) => onTick(chat.id, (e.nativeEvent as MouseEvent).shiftKey === true)}
         />
         <span id={titleId}>{title}</span>
       </label>

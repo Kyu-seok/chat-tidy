@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { renderPanel } from '../testing/render-panel';
-import { CLAUDE_ORIGIN, createFakeClaude, type FakeClaudeChat } from '../testing/fake-claude';
+import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats, type FakeClaudeChat } from '../testing/fake-claude';
 
 const work = { uuid: 'p-work', name: 'Work' };
 const home = { uuid: 'p-home', name: 'Home' };
@@ -101,5 +101,41 @@ describe('Side panel: bulk selection', () => {
     expect(screen.getByText('3 selected')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Recipe ideas' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Translate a letter' })).not.toBeChecked();
+  });
+
+  it('shift-click selects the range from the last-clicked row, in the visible order', async () => {
+    const { user } = openPanel(makeClaudeChats(8));
+    await screen.findByRole('checkbox', { name: 'Chat 8' });
+
+    await user.click(screen.getByRole('checkbox', { name: 'Chat 2' }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Chat 6' }));
+    await user.keyboard('{/Shift}');
+
+    expect(await screen.findByText('5 selected')).toBeInTheDocument();
+    const checked = screen.getAllByRole('checkbox', { checked: true }).map((b) => b.closest('label')?.textContent);
+    expect(checked).toEqual(['Chat 2', 'Chat 3', 'Chat 4', 'Chat 5', 'Chat 6']);
+  });
+
+  it('a range only covers visible rows: hidden Chats between the two clicks stay unselected', async () => {
+    const chats: FakeClaudeChat[] = [
+      { uuid: 'r-1', name: 'alpha one', updated_at: '2026-11-05T00:00:00.000000Z' },
+      { uuid: 'r-2', name: 'beta two', updated_at: '2026-11-04T00:00:00.000000Z' },
+      { uuid: 'r-3', name: 'alpha three', updated_at: '2026-11-03T00:00:00.000000Z' },
+      { uuid: 'r-4', name: 'beta four', updated_at: '2026-11-02T00:00:00.000000Z' },
+      { uuid: 'r-5', name: 'alpha five', updated_at: '2026-11-01T00:00:00.000000Z' },
+    ];
+    const { user } = openPanel(chats);
+    await user.type(await screen.findByRole('searchbox', { name: 'Search titles' }), 'alpha');
+
+    await user.click(screen.getByRole('checkbox', { name: 'alpha five' }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'alpha one' }));
+    await user.keyboard('{/Shift}');
+
+    expect(await screen.findByText('3 selected')).toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox', { name: 'Search titles' }));
+    expect(screen.getByRole('checkbox', { name: 'beta two' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'beta four' })).not.toBeChecked();
   });
 });
