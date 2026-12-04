@@ -62,6 +62,21 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Failures after which no further request is sent. */
 const halts = (f: AdapterFailure) => f.kind === 'ApiChanged';
 
+/** Chats answered so far (deleted or failed), of all in the Purge. */
+export function tally(statuses: PurgeStatuses) {
+  const all = Object.values(statuses);
+  const deleted = all.filter((s) => s === 'deleted').length;
+  const failed = all.filter((s) => s === 'failed').length;
+  return { total: all.length, deleted, failed, done: deleted + failed };
+}
+
+/** What a halted Purge tells the user (panel and notification). */
+export function haltMessage(platformName: string, kind: AdapterFailureKind): string {
+  return kind === 'RateLimited'
+    ? `${platformName} is limiting requests. Try again later.`
+    : `${platformName} changed something ChatTidy relies on. Nothing else was deleted. Check for an update.`;
+}
+
 export interface PurgeHooks {
   /** Every transition and progress step (send it to the panel and background). */
   onChange(state: PurgeState): void;

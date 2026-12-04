@@ -79,6 +79,7 @@ export function createFakeChrome(): FakeChrome {
 
   const shared = (listeners: Listeners, sender: () => MessageSender, isTab: boolean): ChromeLike => ({
     runtime: {
+      getURL: (path) => `chrome-extension://chattidy/${path.replace(/^\//, '')}`,
       // To extension contexts (panel, background), never to content scripts.
       sendMessage: (message) =>
         deliver(

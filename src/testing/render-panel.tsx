@@ -5,6 +5,7 @@ import type { PageContext, RequestFn } from '../platforms/adapter';
 import { contentScriptRunsOn, startContentScript } from '../engine/content-script';
 import { UNDO_SECONDS } from '../engine/purge';
 import { Panel } from '../panel/Panel';
+import { startPurgeTracker } from '../background/purge-tracker';
 import { createFakeChrome, type FakeChrome, type FakeTab } from './fake-chrome';
 
 /**
@@ -34,7 +35,7 @@ export interface RenderPanelOptions {
 
 export function renderPanel(options: RenderPanelOptions) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
-  const chrome = options.chrome ?? createFakeChrome();
+  const chrome = options.chrome ?? withBackground(createFakeChrome());
   let reloads = 0;
   const tab = openPlatformTab(chrome, options.url, options.platform, () => (reloads += 1));
   const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
@@ -56,6 +57,12 @@ export function renderPanel(options: RenderPanelOptions) {
       view = render(<Panel chrome={chrome.extensionContext()} />);
     },
   };
+}
+
+/** A fresh fake browser runs the background worker, as the extension would. */
+function withBackground(chrome: FakeChrome): FakeChrome {
+  startPurgeTracker(chrome.extensionContext());
+  return chrome;
 }
 
 /** Lets the Undo countdown run out after confirming, so the Purge starts. */

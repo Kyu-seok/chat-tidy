@@ -26,6 +26,8 @@ export interface TabInfo {
 
 export interface ChromeLike {
   runtime: {
+    /** URL of a file packaged with the extension. */
+    getURL(path: string): string;
     sendMessage(message: unknown): Promise<unknown>;
     onMessage: {
       addListener(listener: MessageListener): void;

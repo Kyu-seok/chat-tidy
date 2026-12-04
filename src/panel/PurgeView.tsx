@@ -1,26 +1,28 @@
-import type { HaltFailure, PurgeStatuses } from '../engine/purge';
+import { haltMessage, tally, type HaltFailure, type PurgeStatuses } from '../engine/purge';
 import type { SendCommand } from './use-engine-view';
 
 /** Progress while a Purge runs, and the summary once it ends. */
 
 const count = new Intl.NumberFormat('en-US');
 
-function tally(statuses: PurgeStatuses) {
-  const all = Object.values(statuses);
-  return {
-    total: all.length,
-    deleted: all.filter((s) => s === 'deleted').length,
-    failed: all.filter((s) => s === 'failed').length,
-  };
-}
-
-export function PurgeProgress({ statuses }: { statuses: PurgeStatuses }) {
-  const { total, deleted, failed } = tally(statuses);
+/**
+ * `etaMs`: estimated time left under adaptive pacing (null while estimating);
+ * undefined for a fixed-pacing Purge, which shows none.
+ */
+export function PurgeProgress({ statuses, etaMs }: { statuses: PurgeStatuses; etaMs?: number | null }) {
+  const { total, done } = tally(statuses);
   return (
     <p role="status" className="purge-progress">
-      Deleting… {count.format(deleted + failed)} of {count.format(total)}
+      Deleting… {count.format(done)} of {count.format(total)}
+      {etaMs !== undefined && <span className="eta"> · {timeLeft(etaMs)}</span>}
     </p>
   );
+}
+
+function timeLeft(etaMs: number | null): string {
+  if (etaMs === null) return 'Estimating time left…';
+  if (etaMs < 60_000) return 'Less than a minute left';
+  return `About ${Math.round(etaMs / 60_000)} min left`;
 }
 
 export function PurgeSummary({
@@ -65,7 +67,7 @@ export function PurgeReconciling() {
   );
 }
 
-/** The Purge stopped because the Platform's API no longer matches. */
+/** The Purge stopped: the Platform's API no longer matches, or it kept rate limiting. */
 export function PurgeHalted({
   platformName,
   failure,
@@ -83,9 +85,7 @@ export function PurgeHalted({
   );
   return (
     <section className="purge-summary" aria-label="Purge stopped">
-      <p role="alert">
-        {platformName} changed something ChatTidy relies on. Nothing else was deleted. Check for an update.
-      </p>
+      <p role="alert">{haltMessage(platformName, failure.kind)}</p>
       <div className="actions">
         <button type="button" onClick={() => void navigator.clipboard.writeText(details)}>
           Copy error details

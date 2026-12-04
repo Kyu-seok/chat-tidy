@@ -43,7 +43,7 @@ function body(state: PanelState, send: SendCommand) {
       return (
         <>
           <h1>{view.workspace.name}</h1>
-          {purge.state === 'running' && <PurgeProgress statuses={purge.statuses} />}
+          {purge.state === 'running' && <PurgeProgress statuses={purge.statuses} etaMs={purge.etaMs} />}
           {purge.state === 'reconciling' && <PurgeReconciling />}
           {purge.state === 'halted' && (
             <PurgeHalted platformName={view.platformName} failure={purge.failure} send={send} />
