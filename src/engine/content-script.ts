@@ -146,45 +146,55 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
     return true;
   }
 
+  /** Commands that change the list or the Selection: never under a Purge in progress (the panel just rejoins it). */
+  const ONLY_WHEN_IDLE: ReadonlySet<PanelCommand['type']> = new Set([
+    'chattidy/load',
+    'chattidy/toggleChat',
+    'chattidy/selectMany',
+    'chattidy/clearSelection',
+    'chattidy/requestPurge',
+  ]);
+
   function handle(command: PanelCommand) {
+    // Off a Platform there is nothing to do; the answer still carries the view.
+    if (!adapter || !purge) return;
+    if (ONLY_WHEN_IDLE.has(command.type) && purge.state.state !== 'idle') return;
     switch (command.type) {
       case 'chattidy/load':
-        // Never re-list under a Purge in progress; the panel just rejoins it.
-        if (adapter && purge?.state.state === 'idle') void load(adapter);
+        void load(adapter);
         return;
       case 'chattidy/getView':
         return;
       case 'chattidy/toggleChat':
-        if (purge?.state.state !== 'idle' || !loaded?.chats.some((c) => c.id === command.id)) return;
+        if (!loaded?.chats.some((c) => c.id === command.id)) return;
         setSelection(toggle(selection, command.id));
         return publishReady();
       case 'chattidy/selectMany':
-        if (purge?.state.state !== 'idle' || !loaded) return;
+        if (!loaded) return;
         setSelection(addListed(selection, command.ids, loaded.chats));
         return publishReady();
       case 'chattidy/clearSelection':
-        if (purge?.state.state !== 'idle') return;
         setSelection(emptySelection);
         return publishReady();
       case 'chattidy/requestPurge':
-        if (!loaded || !adapter) return;
+        if (!loaded) return;
         // The user may have opened another Chat since listing: the warning reads the tab now.
         loaded = { ...loaded, openChatId: adapter.currentOpenChatId() };
         // In list order, so the confirmation reads like the list.
-        purge?.request(loaded.workspace, loaded.chats.filter((c) => selection.has(c.id)).map((c) => c.id));
+        purge.request(loaded.workspace, loaded.chats.filter((c) => selection.has(c.id)).map((c) => c.id));
         return;
       case 'chattidy/cancelPurge':
-        return purge?.cancel();
+        return purge.cancel();
       case 'chattidy/confirmPurge':
-        void purge?.confirm();
+        void purge.confirm();
         return;
       case 'chattidy/undoPurge':
-        return purge?.undo();
+        return purge.undo();
       case 'chattidy/dismissSummary':
         if (!dropDeleted()) return;
-        return purge!.dismiss();
+        return purge.dismiss();
       case 'chattidy/retryFailed':
-        if (purge?.state.state !== 'summary' || !dropDeleted()) return;
+        if (purge.state.state !== 'summary' || !dropDeleted()) return;
         void purge.retryFailed();
         return;
       case 'chattidy/reloadPage':
