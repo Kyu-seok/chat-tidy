@@ -1,11 +1,40 @@
-import { useId } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { ChatPurgeStatus, PurgeStatuses } from '../engine/purge';
 import type { Chat } from '../platforms/adapter';
+import { noFilter, visibleChats, type ChatFilter } from '../selection/filter';
+import { FilterBar } from './FilterBar';
 import type { SendCommand } from './use-engine-view';
 
-/** The Chat list with its tick boxes, and the bar showing the Selection. */
+/** The Chat list with its tick boxes, its filters, and the bar showing the Selection. */
 
 const count = new Intl.NumberFormat('en-US');
+
+export interface ChatBrowserProps {
+  chats: Chat[];
+  selectedIds: string[];
+  send: SendCommand;
+  /** Set while a Purge runs or is summarised: ticking is locked and the Selection bar hidden. */
+  statuses?: PurgeStatuses;
+}
+
+/** The filters, the Selection bar and the visible list. Filters only change what is visible. */
+export function ChatBrowser({ chats, selectedIds, send, statuses }: ChatBrowserProps) {
+  const [filter, setFilter] = useState<ChatFilter>(noFilter);
+  const visible = useMemo(() => visibleChats(chats, filter), [chats, filter]);
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
+  return (
+    <>
+      <FilterBar chats={chats} filter={filter} onChange={setFilter} />
+      <p>
+        {visible.length === chats.length
+          ? `${count.format(chats.length)} Chats`
+          : `Showing ${count.format(visible.length)} of ${count.format(chats.length)} Chats`}
+      </p>
+      {statuses === undefined && <SelectionBar selected={selectedIds.length} send={send} />}
+      <ChatList chats={visible} selected={selected} send={send} statuses={statuses} />
+    </>
+  );
+}
 
 export function SelectionBar({ selected, send }: { selected: number; send: SendCommand }) {
   return (

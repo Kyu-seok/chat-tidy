@@ -1,5 +1,5 @@
 import type { ChromeLike } from '../chrome/chrome-like';
-import { ChatList, SelectionBar } from './ChatList';
+import { ChatBrowser } from './ChatList';
 import { ConfirmView } from './ConfirmView';
 import { PurgeProgress, PurgeSummary } from './PurgeView';
 import { useEngineView, type PanelState, type SendCommand } from './use-engine-view';
@@ -47,11 +47,7 @@ function body(state: PanelState, send: SendCommand) {
           {view.chats.length === 0 ? (
             <p>No Chats in this Workspace.</p>
           ) : (
-            <>
-              <p>{count.format(view.chats.length)} Chats</p>
-              {purge.state === 'idle' && <SelectionBar selected={view.selectedIds.length} send={send} />}
-              <ChatList chats={view.chats} selected={new Set(view.selectedIds)} send={send} statuses={statuses} />
-            </>
+            <ChatBrowser chats={view.chats} selectedIds={view.selectedIds} send={send} statuses={statuses} />
           )}
         </>
       );
