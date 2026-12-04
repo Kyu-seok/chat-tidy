@@ -1,6 +1,7 @@
 import type { ChromeLike, MessageListener } from '../chrome/chrome-like';
 import { isViewBroadcast } from '../engine/protocol';
-import { haltMessage, tally, type PurgeState } from '../engine/purge';
+import { haltMessage } from '../engine/failure-messages';
+import { tally, type PurgeState } from '../engine/purge';
 
 /**
  * The background worker's part of a Purge: it follows the engine's view

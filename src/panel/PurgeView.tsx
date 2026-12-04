@@ -1,4 +1,5 @@
-import { haltMessage, tally, type HaltFailure, type PurgeStatuses } from '../engine/purge';
+import { haltMessage } from '../engine/failure-messages';
+import { tally, type HaltFailure, type PurgeStatuses } from '../engine/purge';
 import type { SendCommand } from './use-engine-view';
 
 /** Progress while a Purge runs, and the summary once it ends. */

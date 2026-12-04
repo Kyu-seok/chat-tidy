@@ -10,6 +10,7 @@ import {
 import { adapterForPage, CONTENT_SCRIPT_HOSTS } from '../platforms/registry';
 import { addListed, emptySelection, keepListed, toggle, without, type Selection } from '../selection/selection';
 import { createSelectionStore } from '../selection/selection-store';
+import { loadErrorMessage } from './failure-messages';
 import { createPurge, deletedIds, type PurgeMachine } from './purge';
 import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
@@ -125,14 +126,13 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       publishReady();
     } catch (e) {
       if (stale()) return;
-      if (isAdapterFailure(e) && e.details.loggedOut) return publish({ phase: 'loggedOut', platformName });
+      const failure = isAdapterFailure(e) ? e : undefined;
+      if (failure?.details.loggedOut) return publish({ phase: 'loggedOut', platformName });
       publish({
         phase: 'error',
         platformName,
-        message: isAdapterFailure(e) && e.kind === 'ApiChanged'
-          ? `${platformName} changed something ChatTidy relies on. Nothing was deleted. Check for an update.`
-          : `ChatTidy couldn't load your Chats from ${platformName}. Try again in a moment.`,
-        failure: isAdapterFailure(e) ? { kind: e.kind, details: e.details } : undefined,
+        message: loadErrorMessage(platformName, failure),
+        failure: failure && { kind: failure.kind, details: failure.details },
       });
     }
   }

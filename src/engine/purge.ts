@@ -69,13 +69,6 @@ export function deletedIds(statuses: PurgeStatuses): string[] {
   return Object.keys(statuses).filter((id) => statuses[id] === 'deleted');
 }
 
-/** What a halted Purge tells the user (panel and notification). */
-export function haltMessage(platformName: string, { kind, details }: HaltFailure): string {
-  if (kind === 'RateLimited') return `${platformName} is limiting requests. Try again later.`;
-  if (details.loggedOut) return `You've been logged out of ${platformName}. Log in and start the Purge again.`;
-  return `${platformName} changed something ChatTidy relies on. Nothing else was deleted. Check for an update.`;
-}
-
 export interface PurgeHooks {
   /** Every transition and progress step (send it to the panel and background). */
   onChange(state: PurgeState): void;
