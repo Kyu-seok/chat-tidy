@@ -125,21 +125,23 @@ export function createClaudeAdapter(page: PageContext, request: RequestFn): Plat
         throw apiChanged(endpoint, res, 'unexpected delete_many shape');
       const deleted = new Set(body.deleted);
       const failed = new Set(body.failed);
-      // The failure codes Claude sends are unrecorded, so any non-deleted Chat is
-      // Transient; the engine verifies against a fresh listing.
-      return ids.map((id) =>
-        deleted.has(id)
-          ? { id, ok: true }
-          : {
-              id,
-              ok: false,
-              failure: AdapterFailure.transient({
-                endpoint,
-                status: res.status,
-                message: failed.has(id) ? 'listed as failed' : 'missing from the answer',
-              }),
-            },
-      );
+      const codes = isRecord(body.failed_error_codes) ? body.failed_error_codes : {};
+      // Claude's real failure codes are unrecorded: a not-found-looking code is
+      // NotFound, anything else Transient. The engine re-lists to verify.
+      return ids.map((id): DeleteOutcome => {
+        if (deleted.has(id)) return { id, ok: true };
+        const code = codes[id];
+        const details = {
+          endpoint,
+          status: res.status,
+          message: failed.has(id) ? `listed as failed${typeof code === 'string' ? ` (${code})` : ''}` : 'missing from the answer',
+        };
+        const failure =
+          typeof code === 'string' && /not.?found/i.test(code)
+            ? AdapterFailure.notFound(details)
+            : AdapterFailure.transient(details);
+        return { id, ok: false, failure };
+      });
     },
   };
 }

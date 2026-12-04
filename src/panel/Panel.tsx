@@ -1,7 +1,7 @@
 import type { ChromeLike } from '../chrome/chrome-like';
 import { ChatBrowser } from './ChatList';
 import { ConfirmView, CountdownView } from './ConfirmView';
-import { PurgeProgress, PurgeSummary } from './PurgeView';
+import { PurgeHalted, PurgeProgress, PurgeReconciling, PurgeSummary } from './PurgeView';
 import { useEngineView, type PanelState, type SendCommand } from './use-engine-view';
 
 const count = new Intl.NumberFormat('en-US');
@@ -35,16 +35,19 @@ function body(state: PanelState, send: SendCommand) {
       return <p role="alert">{view.message}</p>;
     case 'ready': {
       const { purge } = view;
-      if (purge.state === 'confirming') return (
-          <ConfirmView chats={view.chats} ids={purge.ids} openChatId={view.openChatId} send={send} />
-        );
+      if (purge.state === 'confirming')
+        return <ConfirmView chats={view.chats} ids={purge.ids} openChatId={view.openChatId} send={send} />;
       if (purge.state === 'countdown')
         return <CountdownView ids={purge.ids} secondsLeft={purge.secondsLeft} send={send} />;
-      const statuses = purge.state === 'running' || purge.state === 'summary' ? purge.statuses : undefined;
+      const statuses = 'statuses' in purge ? purge.statuses : undefined;
       return (
         <>
           <h1>{view.workspace.name}</h1>
           {purge.state === 'running' && <PurgeProgress statuses={purge.statuses} />}
+          {purge.state === 'reconciling' && <PurgeReconciling />}
+          {purge.state === 'halted' && (
+            <PurgeHalted platformName={view.platformName} failure={purge.failure} send={send} />
+          )}
           {purge.state === 'summary' && (
             <PurgeSummary platformName={view.platformName} statuses={purge.statuses} send={send} />
           )}

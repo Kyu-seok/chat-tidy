@@ -210,6 +210,69 @@ describe('Claude Adapter: deleting', () => {
     });
   });
 
+  it('reports a 429 from delete_many as RateLimited with the requested wait', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () => json(429, { type: 'error', error: { type: 'rate_limit_error' } }, { 'retry-after': '3' }));
+    const adapter = adapterOn(fake);
+    await expect(adapter.deleteChats(await adapter.getWorkspace(), ['a'])).rejects.toMatchObject({
+      kind: 'RateLimited',
+      retryAfterMs: 3000,
+    });
+  });
+
+  it('reports a 429 without retry-after as RateLimited with no wait', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () => json(429, { type: 'error' }));
+    const adapter = adapterOn(fake);
+    const err = await adapter.deleteChats(await adapter.getWorkspace(), ['a']).catch((e: unknown) => e);
+    expect(err).toMatchObject({ kind: 'RateLimited', retryAfterMs: undefined });
+  });
+
+  it('reports a 404 from delete_many as NotFound', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () => json(404, { type: 'error', error: { type: 'not_found_error' } }));
+    const adapter = adapterOn(fake);
+    await expect(adapter.deleteChats(await adapter.getWorkspace(), ['a'])).rejects.toMatchObject({
+      kind: 'NotFound',
+    });
+  });
+
+  it('reports a Chat Claude says was not found as NotFound', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () =>
+      json(200, { deleted: [], failed: ['a', 'b'], failed_error_codes: { a: 'not_found', b: 'conversation_locked' } }),
+    );
+    const adapter = adapterOn(fake);
+
+    const outcomes = await adapter.deleteChats(await adapter.getWorkspace(), ['a', 'b']);
+
+    expect(outcomes).toMatchObject([
+      { id: 'a', ok: false, failure: { kind: 'NotFound' } },
+      { id: 'b', ok: false, failure: { kind: 'Transient' } },
+    ]);
+  });
+
+  it('reports a network error as Transient', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const adapter = adapterOn(fake);
+    await expect(adapter.deleteChats(await adapter.getWorkspace(), ['a'])).rejects.toMatchObject({
+      kind: 'Transient',
+    });
+  });
+
+  it('reports an unexpected status from delete_many as ApiChanged', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () => json(400, { type: 'error', error: { type: 'invalid_request_error' } }));
+    const adapter = adapterOn(fake);
+    await expect(adapter.deleteChats(await adapter.getWorkspace(), ['a'])).rejects.toMatchObject({
+      kind: 'ApiChanged',
+      details: { endpoint: 'POST /api/organizations/org-1/chat_conversations/delete_many', status: 400 },
+    });
+  });
+
   it('reports a 500 from delete_many as Transient', async () => {
     const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
     fake.script(deleteMany, () => json(500, { type: 'error', error: { type: 'api_error', message: 'x' } }));
