@@ -2,6 +2,7 @@ import {
   AdapterFailure,
   type Chat,
   type ChatList,
+  type DeleteOutcome,
   type DetectResult,
   type PageContext,
   type PlatformAdapter,
@@ -109,11 +110,41 @@ export function createClaudeAdapter(page: PageContext, request: RequestFn): Plat
       return { chats: [...byId.values()], openChatId: open && byId.has(open) ? open : null };
     },
 
-    async deleteChats() {
-      throw new Error('Claude deleteChats is not implemented yet (ticket #2).');
+    async deleteChats(workspace, ids): Promise<DeleteOutcome[]> {
+      const path = `/api/organizations/${encodeURIComponent(workspace.id)}/chat_conversations/delete_many`;
+      const endpoint = endpointOf('POST', path);
+      const res = await send(request, path, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ conversation_uuids: ids }),
+      });
+      if (res.status !== 200) throw failureFor(res, endpoint);
+      const body = res.body;
+      if (!isRecord(body) || !isStringArray(body.deleted) || !(body.failed === undefined || isStringArray(body.failed)))
+        throw apiChanged(endpoint, res, 'unexpected delete_many shape');
+      const deleted = new Set(body.deleted);
+      const failed = new Set(body.failed);
+      // The failure codes Claude sends are unrecorded, so any non-deleted Chat is
+      // Transient; the engine verifies against a fresh listing.
+      return ids.map((id) =>
+        deleted.has(id)
+          ? { id, ok: true }
+          : {
+              id,
+              ok: false,
+              failure: AdapterFailure.transient({
+                endpoint,
+                status: res.status,
+                message: failed.has(id) ? 'listed as failed' : 'missing from the answer',
+              }),
+            },
+      );
     },
   };
 }
+
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 function isLoggedOut(res: JsonResponse): boolean {
   if (res.status === 401) return true;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createClaudeAdapter } from './claude-adapter';
 import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats, type FakeClaude } from '../../testing/fake-claude';
+import { json } from '../../testing/fake-platform';
 
 function adapterOn(fake: FakeClaude, path = '/recents') {
   return createClaudeAdapter({ url: () => `${CLAUDE_ORIGIN}${path}`, cookie: fake.cookie }, fake.request);
@@ -158,5 +159,63 @@ describe('Claude Adapter: failures while listing', () => {
     const fake = createFakeClaude();
     fake.script(chatsPath, () => new Response('{}', { status: 500 }));
     await expect(list(fake)).rejects.toMatchObject({ kind: 'Transient' });
+  });
+});
+
+describe('Claude Adapter: deleting', () => {
+  const deleteMany = { method: 'POST', path: /chat_conversations\/delete_many$/ };
+
+  it('deletes a batch through delete_many and reports each Chat deleted', async () => {
+    const chats = makeClaudeChats(3);
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats }] });
+    const adapter = adapterOn(fake);
+    const workspace = await adapter.getWorkspace();
+
+    const outcomes = await adapter.deleteChats(workspace, [chats[0]!.uuid, chats[2]!.uuid]);
+
+    expect(outcomes).toEqual([
+      { id: chats[0]!.uuid, ok: true },
+      { id: chats[2]!.uuid, ok: true },
+    ]);
+    expect(fake.chats('org-1').map((c) => c.name)).toEqual(['Chat 2']);
+    const sent = fake.requests.filter((r) => r.method === 'POST');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.path).toBe('/api/organizations/org-1/chat_conversations/delete_many');
+    expect(sent[0]!.body).toEqual({ conversation_uuids: [chats[0]!.uuid, chats[2]!.uuid] });
+  });
+
+  it('reports Chats Claude lists as failed, and Chats missing from the answer, as Transient', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () =>
+      json(200, { deleted: ['a'], failed: ['b'], failed_error_codes: { b: 'some_code' } }),
+    );
+    const adapter = adapterOn(fake);
+
+    const outcomes = await adapter.deleteChats(await adapter.getWorkspace(), ['a', 'b', 'c']);
+
+    expect(outcomes).toMatchObject([
+      { id: 'a', ok: true },
+      { id: 'b', ok: false, failure: { kind: 'Transient' } },
+      { id: 'c', ok: false, failure: { kind: 'Transient' } },
+    ]);
+  });
+
+  it('reports a changed delete_many answer as ApiChanged', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () => json(200, { ok: true }));
+    const adapter = adapterOn(fake);
+    await expect(adapter.deleteChats(await adapter.getWorkspace(), ['a'])).rejects.toMatchObject({
+      kind: 'ApiChanged',
+      details: { endpoint: 'POST /api/organizations/org-1/chat_conversations/delete_many', status: 200 },
+    });
+  });
+
+  it('reports a 500 from delete_many as Transient', async () => {
+    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'P', chats: makeClaudeChats(1) }] });
+    fake.script(deleteMany, () => json(500, { type: 'error', error: { type: 'api_error', message: 'x' } }));
+    const adapter = adapterOn(fake);
+    await expect(adapter.deleteChats(await adapter.getWorkspace(), ['a'])).rejects.toMatchObject({
+      kind: 'Transient',
+    });
   });
 });
