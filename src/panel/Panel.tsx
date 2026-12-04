@@ -35,7 +35,9 @@ function body(state: PanelState, send: SendCommand) {
       return <p role="alert">{view.message}</p>;
     case 'ready': {
       const { purge } = view;
-      if (purge.state === 'confirming') return <ConfirmView chats={view.chats} ids={purge.ids} send={send} />;
+      if (purge.state === 'confirming') return (
+          <ConfirmView chats={view.chats} ids={purge.ids} openChatId={view.openChatId} send={send} />
+        );
       if (purge.state === 'countdown')
         return <CountdownView ids={purge.ids} secondsLeft={purge.secondsLeft} send={send} />;
       const statuses = purge.state === 'running' || purge.state === 'summary' ? purge.statuses : undefined;

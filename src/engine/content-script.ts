@@ -118,7 +118,12 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         return publishReady();
       case 'chattidy/requestPurge':
         // In list order, so the confirmation reads like the list.
-        if (loaded) purge?.request(loaded.workspace, loaded.chats.filter((c) => selection.has(c.id)).map((c) => c.id));
+        if (loaded)
+          purge?.request(
+            loaded.workspace,
+            loaded.chats.filter((c) => selection.has(c.id)).map((c) => c.id),
+            loaded.openChatId,
+          );
         return;
       case 'chattidy/cancelPurge':
         return purge?.cancel();

@@ -108,4 +108,29 @@ describe('Purge engine', () => {
     expect(finished).toEqual([ids.slice(50)]);
     expect(claude.chats('org-1')).toHaveLength(50);
   });
+
+  it('places the open Chat in the final delete request', async () => {
+    const { claude, purge, workspace, ids } = await setup(60);
+    const open = ids[0]!;
+
+    purge.request(workspace, ids, open);
+    await confirmAndWait(purge);
+
+    const batches = posts(claude).map((r) => (r.body as { conversation_uuids: string[] }).conversation_uuids);
+    expect(batches.map((b) => b.length)).toEqual([50, 10]);
+    expect(batches[0]).not.toContain(open);
+    expect(batches[1]!.at(-1)).toBe(open);
+    expect(claude.chats('org-1')).toHaveLength(0);
+  });
+
+  it('keeps the list order when the open Chat is not selected', async () => {
+    const { claude, purge, workspace, ids } = await setup(3);
+
+    purge.request(workspace, ids.slice(1), ids[0]);
+    await confirmAndWait(purge);
+
+    expect(posts(claude).map((r) => (r.body as { conversation_uuids: string[] }).conversation_uuids)).toEqual([
+      ids.slice(1),
+    ]);
+  });
 });

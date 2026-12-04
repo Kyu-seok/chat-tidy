@@ -37,8 +37,11 @@ export interface PurgeHooks {
 
 export interface PurgeMachine {
   readonly state: PurgeState;
-  /** idle → confirming. */
-  request(workspace: Workspace, ids: string[]): void;
+  /**
+   * idle → confirming. `openChatId` is the Chat open in the Platform tab: it is
+   * deleted last, since deleting it makes the Platform close it and maybe reload.
+   */
+  request(workspace: Workspace, ids: string[], openChatId?: string | null): void;
   /** confirming → idle; nothing is deleted. */
   cancel(): void;
   /** confirming → countdown → running → summary. Resolves at the summary, or on undo. */
@@ -52,6 +55,7 @@ export interface PurgeMachine {
 export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeMachine {
   let state: PurgeState = { state: 'idle' };
   let workspace: Workspace | null = null;
+  let openChat: string | null = null;
   let stopCountdown: (() => void) | null = null;
 
   const go = (next: PurgeState) => {
@@ -107,9 +111,10 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
     get state() {
       return state;
     },
-    request(ws, ids) {
+    request(ws, ids, openChatId = null) {
       if (state.state !== 'idle' || ids.length === 0) return;
       workspace = ws;
+      openChat = openChatId;
       go({ state: 'confirming', ids: [...ids] });
     },
     cancel() {
@@ -121,7 +126,9 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
       if (state.state !== 'confirming' || !workspace) return;
       const ws = workspace;
       const { ids } = state;
-      if (await countDown(ids)) await run(ws, ids);
+      // The open Chat goes last, so it is in the final delete request.
+      const order = [...ids.filter((id) => id !== openChat), ...ids.filter((id) => id === openChat)];
+      if (await countDown(ids)) await run(ws, order);
     },
     undo() {
       if (state.state !== 'countdown') return;
