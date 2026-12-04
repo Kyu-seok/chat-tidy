@@ -61,8 +61,17 @@ export type PacingPolicy =
   | { kind: 'fixed' }
   | {
       kind: 'adaptive';
+      /** Delete requests in flight at the start, and again after every RateLimited answer: 1. */
       initialInFlight: number;
       maxInFlight: number;
+      /** Successes in a row before one more request may be in flight. */
+      successesPerStep: number;
+      /** Least time between the starts of two requests, before any RateLimited answer. */
+      initialGapMs: number;
+      /** The gap is multiplied by this on every RateLimited answer… */
+      gapBackoffFactor: number;
+      /** …up to this. */
+      maxGapMs: number;
       /** Wait used when a RateLimited failure carries no retry-after. */
       defaultRetryAfterMs: number;
       /** Consecutive RateLimited failures before the Purge halts. */

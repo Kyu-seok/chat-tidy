@@ -3,6 +3,7 @@ import {
   type AdapterFailure,
   type AdapterFailureKind,
   type FailureDetails,
+  type PacingPolicy,
   type PlatformAdapter,
   type Workspace,
 } from '../platforms/adapter';
@@ -17,6 +18,7 @@ import {
  *
  *   running → reconciling → summary   (after any failure: re-list the Platform)
  *   running → halted → idle            (ApiChanged: stop, no further request)
+ *   running → reconciling → halted     (RateLimited too often in a row)
  *   summary → confirming               (Retry failed: a new Purge of the failed Chats)
  */
 
@@ -33,11 +35,18 @@ export type PurgeState =
   | { state: 'confirming'; ids: string[] }
   /** Confirmed; deleting starts when `secondsLeft` reaches 0 unless undone. */
   | { state: 'countdown'; ids: string[]; secondsLeft: number }
-  | { state: 'running'; statuses: PurgeStatuses }
+  /**
+   * `etaMs`: estimated time left, under adaptive pacing only (null until the
+   * first answer); absent under fixed pacing.
+   */
+  | { state: 'running'; statuses: PurgeStatuses; etaMs?: number | null }
   /** Re-listing the Platform to learn which Chats really went. */
   | { state: 'reconciling'; statuses: PurgeStatuses }
   | { state: 'summary'; statuses: PurgeStatuses }
-  /** Stopped on a failure that makes going on unsafe (ApiChanged). */
+  /**
+   * Stopped on a failure that makes going on unsafe: ApiChanged (nothing more
+   * is sent), or RateLimited too often in a row (re-listed first, as after any failure).
+   */
   | { state: 'halted'; statuses: PurgeStatuses; failure: HaltFailure };
 
 /** Plain data (it crosses extension messaging): never holds Chat titles. */
@@ -45,6 +54,10 @@ export interface HaltFailure {
   kind: AdapterFailureKind;
   details: FailureDetails;
 }
+
+type AdaptivePacing = Extract<PacingPolicy, { kind: 'adaptive' }>;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Failures after which no further request is sent. */
 const halts = (f: AdapterFailure) => f.kind === 'ApiChanged';
@@ -108,11 +121,35 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
 
   async function run(ws: Workspace, ids: string[]) {
     const statuses: PurgeStatuses = Object.fromEntries(ids.map((id) => [id, 'waiting' as const]));
-    go({ state: 'running', statuses: { ...statuses } });
+    const { pacing } = adapter.purgeProfile;
+    go(pacing.kind === 'adaptive' ? { state: 'running', statuses: { ...statuses }, etaMs: null } : { state: 'running', statuses: { ...statuses } });
+    const { halt, anyFailed } =
+      pacing.kind === 'adaptive'
+        ? await deleteAdaptively(ws, ids, statuses, pacing)
+        : await deleteInBatches(ws, ids, statuses);
+    // Chats never sent stay undeleted.
+    for (const id of ids) if (statuses[id] === 'waiting') statuses[id] = 'failed';
+    if (halt) {
+      // After ApiChanged nothing more is sent, not even a re-list.
+      if (halt.kind !== 'ApiChanged') await reconcile(ws, ids, statuses);
+      hooks.onFinished(ids.filter((id) => statuses[id] === 'deleted'));
+      return go({ state: 'halted', statuses: { ...statuses }, failure: { kind: halt.kind, details: { ...halt.details } } });
+    }
+    if (anyFailed) await reconcile(ws, ids, statuses);
+    hooks.onFinished(ids.filter((id) => statuses[id] === 'deleted'));
+    go({ state: 'summary', statuses: { ...statuses } });
+  }
+
+  interface Outcome {
+    halt: AdapterFailure | null;
+    anyFailed: boolean;
+  }
+
+  /** Fixed pacing (ADR-0003): batches back to back, no artificial delay. */
+  async function deleteInBatches(ws: Workspace, ids: string[], statuses: PurgeStatuses): Promise<Outcome> {
     const { batchSize } = adapter.purgeProfile;
     let anyFailed = false;
     let halt: AdapterFailure | null = null;
-    // Fixed pacing (ADR-0003): batches back to back, no artificial delay.
     for (let i = 0; i < ids.length && !halt; i += batchSize) {
       const batch = ids.slice(i, i + batchSize);
       try {
@@ -131,15 +168,109 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
       if (batch.some((id) => statuses[id] === 'failed')) anyFailed = true;
       if (!halt) go({ state: 'running', statuses: { ...statuses } });
     }
-    if (halt) {
-      // Chats never sent stay undeleted.
-      for (const id of ids) if (statuses[id] === 'waiting') statuses[id] = 'failed';
-      hooks.onFinished(ids.filter((id) => statuses[id] === 'deleted'));
-      return go({ state: 'halted', statuses: { ...statuses }, failure: { kind: halt.kind, details: { ...halt.details } } });
+    return { halt, anyFailed };
+  }
+
+  /**
+   * Adaptive pacing (ADR-0003): one Chat per request, a few in flight. While
+   * answers succeed, one more may be in flight after every `successesPerStep`
+   * successes. A RateLimited answer drops back to 1 in flight, sends nothing
+   * until the Platform's wait has passed, widens the gap between requests and
+   * puts the Chat back in line; enough of them in a row halt the Purge.
+   */
+  async function deleteAdaptively(
+    ws: Workspace,
+    ids: string[],
+    statuses: PurgeStatuses,
+    policy: AdaptivePacing,
+  ): Promise<Outcome> {
+    const queue = [...ids];
+    const pending = new Set<Promise<void>>();
+    let inFlightLimit = policy.initialInFlight;
+    let gapMs = policy.initialGapMs;
+    let successesInARow = 0;
+    let rateLimitedInARow = 0;
+    /** Bumped on each back-off; a 429 for a request sent before it doesn't count again. */
+    let backoffs = 0;
+    let notBefore = 0;
+    let lastStart = -Infinity;
+    let anyFailed = false;
+    let halt: AdapterFailure | null = null;
+    const startedAt = Date.now();
+    let answered = 0;
+
+    const progress = () => {
+      const left = ids.filter((id) => statuses[id] === 'waiting').length;
+      const etaMs = answered === 0 ? null : Math.round(((Date.now() - startedAt) / answered) * left);
+      go({ state: 'running', statuses: { ...statuses }, etaMs });
+    };
+
+    const settle = (id: string, failure: AdapterFailure | null, sentAfter: number) => {
+      if (failure?.kind === 'RateLimited') {
+        successesInARow = 0;
+        if (sentAfter < backoffs) return void queue.unshift(id);
+        backoffs += 1;
+        rateLimitedInARow += 1;
+        if (rateLimitedInARow >= policy.maxConsecutiveRateLimited) {
+          halt ??= failure;
+          statuses[id] = 'failed';
+          return;
+        }
+        inFlightLimit = 1;
+        gapMs = Math.min(gapMs * policy.gapBackoffFactor, policy.maxGapMs);
+        notBefore = Date.now() + (failure.retryAfterMs ?? policy.defaultRetryAfterMs);
+        return void queue.unshift(id);
+      }
+      answered += 1;
+      if (failure && halts(failure)) halt ??= failure;
+      // NotFound counts as already deleted.
+      const gone = !failure || failure.kind === 'NotFound';
+      statuses[id] = gone ? 'deleted' : 'failed';
+      if (!gone) {
+        anyFailed = true;
+        successesInARow = 0;
+        return;
+      }
+      rateLimitedInARow = 0;
+      successesInARow += 1;
+      if (successesInARow >= policy.successesPerStep) {
+        successesInARow = 0;
+        inFlightLimit = Math.min(inFlightLimit + 1, policy.maxInFlight);
+      }
+    };
+
+    const send = async (id: string) => {
+      const sentAfter = backoffs;
+      let failure: AdapterFailure | null = null;
+      try {
+        const [outcome] = await adapter.deleteChats(ws, [id]);
+        if (outcome && !outcome.ok) failure = outcome.failure;
+      } catch (e) {
+        if (!isAdapterFailure(e)) throw e;
+        failure = e;
+      }
+      settle(id, failure, sentAfter);
+      if (!halt) progress();
+    };
+
+    while (!halt && (queue.length > 0 || pending.size > 0)) {
+      if (queue.length === 0 || pending.size >= inFlightLimit) {
+        await Promise.race(pending);
+        continue;
+      }
+      const waitMs = Math.max(notBefore, lastStart + gapMs) - Date.now();
+      if (waitMs > 0) {
+        // An answer arriving meanwhile can change the wait (a 429), so look again after either.
+        await Promise.race([sleep(waitMs), ...pending]);
+        continue;
+      }
+      lastStart = Date.now();
+      const p: Promise<void> = send(queue.shift()!).finally(() => pending.delete(p));
+      pending.add(p);
     }
-    if (anyFailed) await reconcile(ws, ids, statuses);
-    hooks.onFinished(ids.filter((id) => statuses[id] === 'deleted'));
-    go({ state: 'summary', statuses: { ...statuses } });
+    // Requests already sent are still answered; nothing more goes out.
+    await Promise.all(pending);
+    return { halt, anyFailed };
   }
 
   /**

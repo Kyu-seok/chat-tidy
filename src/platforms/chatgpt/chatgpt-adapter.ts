@@ -5,6 +5,7 @@ import {
   type ChatList,
   type DeleteOutcome,
   type DetectResult,
+  type PacingPolicy,
   type PageContext,
   type PlatformAdapter,
   type RequestFn,
@@ -24,6 +25,24 @@ const SHARES_PAGE_SIZE = 50;
 const PROJECT_PAGE_SIZE = 50;
 /** `/c/{id}`, also under a custom GPT or Project: `/g/{gizmo-slug}/c/{id}`. Ids are UUID-shaped but not v4. */
 const OPEN_CHAT = /^(?:\/g\/[^/]+)?\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+
+/**
+ * How a ChatGPT Purge paces its deletes (ADR-0003). PLACEHOLDERS, to be tuned
+ * by the live test (docs/research/platform-apis.md). Starting points from
+ * qcrao/bulk-delete-chatGPT: 1.2 s between deletes, 60 s wait on a 429 without
+ * Retry-After, the delay doubled on each 429, stop after 3.
+ */
+export const CHATGPT_PACING = {
+  kind: 'adaptive',
+  initialInFlight: 2,
+  maxInFlight: 4,
+  successesPerStep: 10,
+  initialGapMs: 600,
+  gapBackoffFactor: 2,
+  maxGapMs: 30_000,
+  defaultRetryAfterMs: 60_000,
+  maxConsecutiveRateLimited: 3,
+} as const satisfies PacingPolicy;
 
 interface Session {
   accessToken: string;
@@ -181,8 +200,8 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
   return {
     platform: 'chatgpt',
     platformName: 'ChatGPT',
-    // One delete request at a time; adaptive pacing comes with ticket #9.
-    purgeProfile: { batchSize: 1, pacing: { kind: 'fixed' } },
+    // One Chat per delete request; the engine paces how many are in flight.
+    purgeProfile: { batchSize: 1, pacing: CHATGPT_PACING },
 
     async detect(): Promise<DetectResult> {
       if (new URL(page.url()).hostname !== HOST) return { kind: 'notThisPlatform' };
