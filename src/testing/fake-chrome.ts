@@ -1,0 +1,172 @@
+import type { ChromeLike, MessageListener, MessageSender, TabInfo } from '../chrome/chrome-like';
+
+/**
+ * In-memory Chrome: one fake browser holding tabs, extension contexts (side
+ * panel, background), storage, the icon badge and notifications. Messaging
+ * mirrors Chrome: async delivery, JSON-serialised payloads, "Receiving end
+ * does not exist" when nobody listens, and tab URLs hidden for hosts without
+ * permission.
+ */
+
+export const NO_RECEIVER = 'Could not establish connection. Receiving end does not exist.';
+
+const PERMITTED_HOSTS = ['claude.ai', 'chatgpt.com'];
+
+export interface FakeTab {
+  readonly id: number;
+  url: string;
+  /** The `chrome` object a content script in this tab sees. */
+  readonly chrome: ChromeLike;
+  /** Simulates the user closing the tab: its content script stops listening. */
+  close(): void;
+}
+
+export interface FakeNotification {
+  id: string;
+  title: string;
+  message: string;
+}
+
+export interface FakeChrome {
+  /** A new extension context (side panel, background worker). */
+  extensionContext(): ChromeLike;
+  openTab(url: string, options?: { active?: boolean }): FakeTab;
+  activateTab(tabId: number): void;
+  readonly storage: Map<string, unknown>;
+  /** Badge text for a tab (falls back to the global text). */
+  badgeText(tabId?: number): string;
+  readonly notifications: FakeNotification[];
+}
+
+type Listeners = Set<MessageListener>;
+
+const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+const tick = () => new Promise<void>((r) => queueMicrotask(r));
+
+/** Delivers like Chrome: first `sendResponse` wins; no listeners → reject. */
+async function deliver(targets: Listeners[], message: unknown, sender: MessageSender): Promise<unknown> {
+  await tick();
+  const listeners = targets.flatMap((t) => [...t]);
+  if (listeners.length === 0) throw new Error(NO_RECEIVER);
+  return new Promise((resolve) => {
+    let answered = false;
+    let waiting = 0;
+    const respond = (r?: unknown) => {
+      if (answered) return;
+      answered = true;
+      resolve(clone(r));
+    };
+    for (const l of listeners) {
+      if (l(clone(message), clone(sender), respond) === true) waiting += 1;
+    }
+    if (!answered && waiting === 0) respond(undefined);
+  });
+}
+
+export function createFakeChrome(): FakeChrome {
+  const extensionListeners: Listeners[] = [];
+  const tabs = new Map<number, { tab: FakeTab; listeners: Listeners; open: boolean }>();
+  let activeTabId: number | null = null;
+  let nextTabId = 1;
+  const storage = new Map<string, unknown>();
+  const badges = new Map<number | 'global', string>();
+  const notifications: FakeNotification[] = [];
+
+  const visibleUrl = (url: string) => {
+    const host = new URL(url).hostname;
+    return PERMITTED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) ? url : undefined;
+  };
+
+  const shared = (listeners: Listeners, sender: () => MessageSender, isTab: boolean): ChromeLike => ({
+    runtime: {
+      // To extension contexts (panel, background), never to content scripts.
+      sendMessage: (message) =>
+        deliver(
+          extensionListeners.filter((l) => l !== listeners),
+          message,
+          sender(),
+        ),
+      onMessage: {
+        addListener: (l) => void listeners.add(l),
+        removeListener: (l) => void listeners.delete(l),
+      },
+    },
+    tabs: {
+      async query(q) {
+        if (isTab) throw new Error('chrome.tabs is not available in content scripts');
+        const result: TabInfo[] = [];
+        for (const { tab, open } of tabs.values()) {
+          if (!open || (q.active && tab.id !== activeTabId)) continue;
+          result.push({ id: tab.id, url: visibleUrl(tab.url) });
+        }
+        return result;
+      },
+      async sendMessage(tabId, message) {
+        if (isTab) throw new Error('chrome.tabs is not available in content scripts');
+        const entry = tabs.get(tabId);
+        return deliver(entry?.open ? [entry.listeners] : [], message, {});
+      },
+    },
+    storage: {
+      local: {
+        async get(keys) {
+          await tick();
+          const wanted = keys == null ? [...storage.keys()] : typeof keys === 'string' ? [keys] : keys;
+          return Object.fromEntries(wanted.filter((k) => storage.has(k)).map((k) => [k, clone(storage.get(k))]));
+        },
+        async set(items) {
+          await tick();
+          for (const [k, v] of Object.entries(items)) storage.set(k, clone(v));
+        },
+        async remove(keys) {
+          await tick();
+          for (const k of typeof keys === 'string' ? [keys] : keys) storage.delete(k);
+        },
+      },
+    },
+    action: {
+      async setBadgeText({ text, tabId }) {
+        badges.set(tabId ?? 'global', text);
+      },
+      async setBadgeBackgroundColor() {},
+    },
+    notifications: {
+      async create(id, options) {
+        notifications.push({ id, title: options.title, message: options.message });
+        return id;
+      },
+    },
+  });
+
+  return {
+    extensionContext() {
+      const listeners: Listeners = new Set();
+      extensionListeners.push(listeners);
+      return shared(listeners, () => ({}), false);
+    },
+    openTab(url, options = {}) {
+      const id = nextTabId++;
+      const listeners: Listeners = new Set();
+      const tab: FakeTab = {
+        id,
+        url,
+        chrome: shared(listeners, () => ({ tab: { id, url: visibleUrl(tab.url) } }), true),
+        close() {
+          entry.open = false;
+          listeners.clear();
+          if (activeTabId === id) activeTabId = null;
+        },
+      };
+      const entry = { tab, listeners, open: true };
+      tabs.set(id, entry);
+      if (options.active ?? true) activeTabId = id;
+      return tab;
+    },
+    activateTab(tabId) {
+      activeTabId = tabId;
+    },
+    storage,
+    badgeText: (tabId) => (tabId !== undefined ? badges.get(tabId) : undefined) ?? badges.get('global') ?? '',
+    notifications,
+  };
+}

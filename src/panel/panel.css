@@ -1,0 +1,42 @@
+:root {
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  color: #1f1f1f;
+  background: #fff;
+}
+body {
+  margin: 0;
+}
+.panel {
+  padding: 12px;
+}
+.panel h1 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.chats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.chat {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eee;
+}
+.chat .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat time {
+  color: #666;
+  font-size: 12px;
+}
+.chat .project {
+  grid-column: 1 / -1;
+  color: #666;
+  font-size: 12px;
+}

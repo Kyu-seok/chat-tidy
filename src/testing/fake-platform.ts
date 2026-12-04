@@ -21,6 +21,8 @@ export interface RequestMatcher {
   method?: string;
   /** Matched against the pathname (no query). String = exact match. */
   path: string | RegExp;
+  /** Query parameters that must all be present with these values. */
+  query?: Record<string, string>;
 }
 
 export interface ScriptOptions {
@@ -55,6 +57,7 @@ export function json(status: number, body: unknown, headers: Record<string, stri
 
 function matches(m: RequestMatcher, req: FakeRequest): boolean {
   if (m.method && m.method.toUpperCase() !== req.method) return false;
+  for (const [k, v] of Object.entries(m.query ?? {})) if (req.url.searchParams.get(k) !== v) return false;
   return typeof m.path === 'string' ? m.path === req.url.pathname : m.path.test(req.url.pathname);
 }
 
