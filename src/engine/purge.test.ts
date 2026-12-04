@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { createPurge, type PurgeState } from './purge';
+import { createClaudeAdapter } from '../platforms/claude/claude-adapter';
+import { CLAUDE_ORIGIN, createFakeClaude, makeClaudeChats } from '../testing/fake-claude';
+import { json } from '../testing/fake-platform';
+
+/** The Purge engine driven directly, over the real Claude Adapter and a fake claude.ai. */
+async function setup(chatCount: number) {
+  const claude = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats: makeClaudeChats(chatCount) }] });
+  const adapter = createClaudeAdapter({ url: () => `${CLAUDE_ORIGIN}/recents`, cookie: claude.cookie }, claude.request);
+  const workspace = await adapter.getWorkspace();
+  const states: PurgeState[] = [];
+  const finished: string[][] = [];
+  const purge = createPurge(adapter, { onChange: (s) => states.push(s), onFinished: (ids) => finished.push(ids) });
+  const ids = claude.chats('org-1').map((c) => c.uuid);
+  return { claude, purge, workspace, ids, states, finished };
+}
+
+describe('Purge engine', () => {
+  it('goes idle → confirming → running → summary → idle', async () => {
+    const { purge, workspace, ids, states } = await setup(2);
+
+    purge.request(workspace, ids);
+    await purge.confirm();
+    purge.dismiss();
+
+    expect(states.map((s) => s.state)).toEqual(['confirming', 'running', 'running', 'summary', 'idle']);
+  });
+
+  it('cancelling a confirmation deletes nothing', async () => {
+    const { claude, purge, workspace, ids } = await setup(2);
+
+    purge.request(workspace, ids);
+    purge.cancel();
+    await purge.confirm();
+
+    expect(purge.state).toEqual({ state: 'idle' });
+    expect(claude.chats('org-1')).toHaveLength(2);
+    expect(claude.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
+  });
+
+  it('marks a batch failed when its request fails, and carries on with the next', async () => {
+    const { claude, purge, workspace, ids, finished } = await setup(60);
+    claude.script({ method: 'POST', path: /delete_many$/ }, () => json(500, { type: 'error' }));
+
+    purge.request(workspace, ids);
+    await purge.confirm();
+
+    const s = purge.state;
+    if (s.state !== 'summary') throw new Error(`expected summary, got ${s.state}`);
+    const counts = Object.values(s.statuses).reduce<Record<string, number>>(
+      (acc, v) => ({ ...acc, [v]: (acc[v] ?? 0) + 1 }),
+      {},
+    );
+    expect(counts).toEqual({ failed: 50, deleted: 10 });
+    expect(finished).toEqual([ids.slice(50)]);
+    expect(claude.chats('org-1')).toHaveLength(50);
+  });
+});
