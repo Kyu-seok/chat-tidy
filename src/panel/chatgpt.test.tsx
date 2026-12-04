@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
-import { confirmPurge, renderPanel, tick } from '../testing/render-panel';
+import { describe, expect, it, vi } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { confirmPurge, renderPanel, tick, waitOutCountdown } from '../testing/render-panel';
 import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, makeChatGptChats } from '../testing/fake-chatgpt';
 
 /** The unchanged panel, engine and Selection over the ChatGPT Adapter and a fake chatgpt.com. */
@@ -54,5 +54,23 @@ describe('Side panel: running a Purge on ChatGPT', () => {
     expect(await screen.findByRole('checkbox', { name: 'Chat 2' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Chat 1' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Chat 3' })).not.toBeInTheDocument();
+  });
+
+  it('deletes the Chat opened after listing last, and warns about it', async () => {
+    const fake = createFakeChatGpt({ accounts: [{ id: 'acct-1', chats: makeChatGptChats(3) }] });
+    const open = fake.chats()[0]!.id;
+    const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake });
+    await tick(panel.user, 'Chat 1', 'Chat 2', 'Chat 3');
+
+    panel.tab.url = `${CHATGPT_ORIGIN}/c/${open}`;
+    await panel.user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete 3 chats?' });
+    expect(within(dialog).getByText('Includes the chat you have open')).toBeInTheDocument();
+    await panel.user.click(within(dialog).getByRole('button', { name: 'Delete 3 chats' }));
+    await waitOutCountdown();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(await screen.findByText('3 deleted')).toBeInTheDocument();
+    expect(fake.requestsMatching(deleteRequest).at(-1)!.url.pathname).toBe(`/backend-api/conversation/id/${open}`);
   });
 });

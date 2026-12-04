@@ -106,7 +106,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
           ? selection
           : await store.load(a.platform, workspace.id).catch(() => emptySelection);
       if (stale()) return;
-      loaded = { platformName, workspace, chats: list.chats, openChatId: list.openChatId };
+      loaded = { platformName, workspace, chats: list.chats, openChatId: a.currentOpenChatId() };
       setSelection(keepListed(current, list.chats));
       publishReady();
     } catch (e) {
@@ -152,13 +152,11 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
         setSelection(emptySelection);
         return publishReady();
       case 'chattidy/requestPurge':
+        if (!loaded || !adapter) return;
+        // The user may have opened another Chat since listing: the warning reads the tab now.
+        loaded = { ...loaded, openChatId: adapter.currentOpenChatId() };
         // In list order, so the confirmation reads like the list.
-        if (loaded)
-          purge?.request(
-            loaded.workspace,
-            loaded.chats.filter((c) => selection.has(c.id)).map((c) => c.id),
-            loaded.openChatId,
-          );
+        purge?.request(loaded.workspace, loaded.chats.filter((c) => selection.has(c.id)).map((c) => c.id));
         return;
       case 'chattidy/cancelPurge':
         return purge?.cancel();

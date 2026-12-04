@@ -49,8 +49,6 @@ export interface Chat {
 
 export interface ChatList {
   chats: Chat[];
-  /** The Chat open in the tab, if any. */
-  openChatId: string | null;
 }
 
 export type DeleteOutcome =
@@ -92,6 +90,11 @@ export interface PlatformAdapter {
   detect(): Promise<DetectResult>;
   /** The Workspace active in the tab. */
   getWorkspace(): Promise<Workspace>;
+  /**
+   * The Chat open in the tab right now, if any, read from its current URL (the
+   * user can navigate at any time, so read it when it matters, not at listing).
+   */
+  currentOpenChatId(): string | null;
   /** Every Chat in the Workspace; `onProgress` gets the running count as pages arrive. */
   listChats(workspace: Workspace, onProgress?: (loaded: number) => void): Promise<ChatList>;
   /** Deletes a batch (≤ purgeProfile.batchSize), revoking Share Links first where needed. */

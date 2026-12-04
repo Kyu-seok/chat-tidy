@@ -60,14 +60,15 @@ describe('Claude Adapter: Chats', () => {
     ]);
   });
 
-  it('identifies the Chat open in the tab', async () => {
-    const chats = makeClaudeChats(3);
-    const fake = createFakeClaude({ orgs: [{ uuid: 'org-1', name: 'Personal', chats }] });
-    const adapter = adapterOn(fake, `/chat/${chats[1]!.uuid}`);
+  it('identifies the Chat open in the tab from its current URL', () => {
+    const [chat] = makeClaudeChats(1);
+    const fake = createFakeClaude();
+    let path = '/recents';
+    const adapter = createClaudeAdapter({ url: () => `${CLAUDE_ORIGIN}${path}`, cookie: fake.cookie }, fake.request);
 
-    const list = await adapter.listChats(await adapter.getWorkspace());
-
-    expect(list.openChatId).toBe(chats[1]!.uuid);
+    expect(adapter.currentOpenChatId()).toBeNull();
+    path = `/chat/${chat!.uuid}`;
+    expect(adapter.currentOpenChatId()).toBe(chat!.uuid);
   });
 
   it('reads only the Platform API, never message contents', async () => {

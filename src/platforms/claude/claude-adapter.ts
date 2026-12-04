@@ -97,6 +97,10 @@ export function createClaudeAdapter(page: PageContext, request: RequestFn): Plat
       return { id: active.uuid, name: active.name };
     },
 
+    currentOpenChatId() {
+      return new URL(page.url()).pathname.match(OPEN_CHAT)?.[1] ?? null;
+    },
+
     async listChats(workspace, onProgress): Promise<ChatList> {
       // Order can shift while paging (activity in another tab): dedupe by id.
       const byId = new Map<string, Chat>();
@@ -106,8 +110,7 @@ export function createClaudeAdapter(page: PageContext, request: RequestFn): Plat
         onProgress?.(byId.size);
         if (!hasMore) break;
       }
-      const open = new URL(page.url()).pathname.match(OPEN_CHAT)?.[1] ?? null;
-      return { chats: [...byId.values()], openChatId: open && byId.has(open) ? open : null };
+      return { chats: [...byId.values()] };
     },
 
     async deleteChats(workspace, ids): Promise<DeleteOutcome[]> {

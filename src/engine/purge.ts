@@ -86,14 +86,15 @@ export interface PurgeHooks {
 
 export interface PurgeMachine {
   readonly state: PurgeState;
-  /**
-   * idle → confirming. `openChatId` is the Chat open in the Platform tab: it is
-   * deleted last, since deleting it makes the Platform close it and maybe reload.
-   */
-  request(workspace: Workspace, ids: string[], openChatId?: string | null): void;
+  /** idle → confirming. */
+  request(workspace: Workspace, ids: string[]): void;
   /** confirming → idle; nothing is deleted. */
   cancel(): void;
-  /** confirming → countdown → running → summary. Resolves at the summary, or on undo. */
+  /**
+   * confirming → countdown → running → summary. Resolves at the summary, or on
+   * undo. The Chat open in the Platform tab at this moment is deleted last,
+   * since deleting it makes the Platform close it and maybe reload.
+   */
   confirm(): Promise<void>;
   /** countdown → idle; nothing is deleted. */
   undo(): void;
@@ -106,7 +107,6 @@ export interface PurgeMachine {
 export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeMachine {
   let state: PurgeState = { state: 'idle' };
   let workspace: Workspace | null = null;
-  let openChat: string | null = null;
   let stopCountdown: (() => void) | null = null;
 
   const go = (next: PurgeState) => {
@@ -309,10 +309,9 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
     get state() {
       return state;
     },
-    request(ws, ids, openChatId = null) {
+    request(ws, ids) {
       if (state.state !== 'idle' || ids.length === 0) return;
       workspace = ws;
-      openChat = openChatId;
       go({ state: 'confirming', ids: [...ids] });
     },
     cancel() {
@@ -325,6 +324,7 @@ export function createPurge(adapter: PlatformAdapter, hooks: PurgeHooks): PurgeM
       const ws = workspace;
       const { ids } = state;
       // The open Chat goes last, so it is in the final delete request.
+      const openChat = adapter.currentOpenChatId();
       const order = [...ids.filter((id) => id !== openChat), ...ids.filter((id) => id === openChat)];
       if (await countDown(ids)) await run(ws, order);
     },

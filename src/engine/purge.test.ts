@@ -7,13 +7,16 @@ import { json } from '../testing/fake-platform';
 /** The Purge engine driven directly, over the real Claude Adapter and a fake claude.ai. */
 async function setup(chatCount: number) {
   const claude = claudeWith(chatCount);
-  const adapter = createClaudeAdapter({ url: () => `${CLAUDE_ORIGIN}/recents`, cookie: claude.cookie }, claude.request);
+  const tab = { path: '/recents' };
+  const adapter = createClaudeAdapter({ url: () => `${CLAUDE_ORIGIN}${tab.path}`, cookie: claude.cookie }, claude.request);
   const workspace = await adapter.getWorkspace();
   const states: PurgeState[] = [];
   const finished: string[][] = [];
   const purge = createPurge(adapter, { onChange: (s) => states.push(s), onFinished: (ids) => finished.push(ids) });
   const ids = claude.chats('org-1').map((c) => c.uuid);
-  return { claude, purge, workspace, ids, states, finished };
+  /** Opens a Chat in the (fake) Platform tab. */
+  const openChat = (id: string) => (tab.path = `/chat/${id}`);
+  return { claude, purge, workspace, ids, states, finished, openChat };
 }
 
 /** Confirms and lets the Undo countdown run out; resolves at the summary. */
@@ -107,10 +110,11 @@ describe('Purge engine', () => {
   });
 
   it('places the open Chat in the final delete request', async () => {
-    const { claude, purge, workspace, ids } = await setup(60);
+    const { claude, purge, workspace, ids, openChat } = await setup(60);
     const open = ids[0]!;
+    openChat(open);
 
-    purge.request(workspace, ids, open);
+    purge.request(workspace, ids);
     await confirmAndWait(purge);
 
     const batches = claude.deleteManyBatches();
@@ -121,9 +125,10 @@ describe('Purge engine', () => {
   });
 
   it('keeps the list order when the open Chat is not selected', async () => {
-    const { claude, purge, workspace, ids } = await setup(3);
+    const { claude, purge, workspace, ids, openChat } = await setup(3);
+    openChat(ids[0]!);
 
-    purge.request(workspace, ids.slice(1), ids[0]);
+    purge.request(workspace, ids.slice(1));
     await confirmAndWait(purge);
 
     expect(claude.deleteManyBatches()).toEqual([ids.slice(1)]);

@@ -82,15 +82,14 @@ describe('ChatGPT Adapter: Chats', () => {
     expect(chats).toHaveLength(120);
   });
 
-  it('identifies the Chat open in the tab, also inside a Project or custom GPT', async () => {
-    const chats = makeChatGptChats(3);
-    const fake = createFakeChatGpt({ accounts: [{ id: 'acct-1', chats }] });
-    const id = chats[1]!.id;
+  it('identifies the Chat open in the tab, also inside a Project or custom GPT', () => {
+    const fake = createFakeChatGpt();
+    const id = makeChatGptChats(1)[0]!.id;
 
-    expect((await list(adapterOn(fake, `/c/${id}`))).openChatId).toBe(id);
-    expect((await list(adapterOn(fake, `/g/g-p-0123-trip/c/${id}`))).openChatId).toBe(id);
-    expect((await list(adapterOn(fake, '/'))).openChatId).toBeNull();
-    expect((await list(adapterOn(fake, `/share/${id}`))).openChatId).toBeNull();
+    expect(adapterOn(fake, `/c/${id}`).currentOpenChatId()).toBe(id);
+    expect(adapterOn(fake, `/g/g-p-0123-trip/c/${id}`).currentOpenChatId()).toBe(id);
+    expect(adapterOn(fake, '/').currentOpenChatId()).toBeNull();
+    expect(adapterOn(fake, `/share/${id}`).currentOpenChatId()).toBeNull();
   });
 
   it('reads only listing endpoints, never message contents', async () => {

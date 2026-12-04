@@ -229,6 +229,10 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
       return { id: s.accountId, name: typeof name === 'string' && name ? name : fallback };
     },
 
+    currentOpenChatId() {
+      return new URL(page.url()).pathname.match(OPEN_CHAT)?.[1] ?? null;
+    },
+
     async listChats(workspace, onProgress): Promise<ChatList> {
       // Paging can overlap and the main list leaves out pinned Projects' Chats,
       // so every Project is walked too and Chats are deduped by id. A Chat seen
@@ -250,8 +254,7 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
           project: projectId ? { id: projectId, name: projects.get(projectId) ?? 'Project' } : null,
           hasShareLink: shares.has(c.id),
         }));
-      const open = new URL(page.url()).pathname.match(OPEN_CHAT)?.[1] ?? null;
-      return { chats, openChatId: open && byId.has(open) ? open : null };
+      return { chats };
     },
 
     async deleteChats(workspace, ids): Promise<DeleteOutcome[]> {
