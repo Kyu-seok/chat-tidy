@@ -24,7 +24,7 @@ ChatTidy deletes only the Chats you select and confirm. On ChatGPT it also revok
 
 - Requests go only to chatgpt.com and claude.ai, the sites you are already using.
 - Nothing is sent to the ChatTidy developer or anyone else.
-- When a Purge stops because a site changed its API, the "Copy error details" button copies a short report (the endpoint, the status code and the shape of the response, never Chat titles) to your clipboard. It is only shared if you choose to paste it somewhere, for example into a GitHub issue.
+- When a Purge stops, or the Chats can't be loaded, because a site changed its API, the "Copy error details" button copies a short report (the endpoint, the status code and the shape of the response, never Chat titles) to your clipboard. It is only shared if you choose to paste it somewhere, for example into a GitHub issue.
 
 ## Permissions
 
