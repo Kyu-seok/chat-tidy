@@ -1,0 +1,3 @@
+# Talk to each Platform's internal API, not its UI
+
+ChatTidy lists and deletes Chats by calling the same undocumented HTTP endpoints the Platform's own web app uses, from inside the logged-in page so the user's existing session is reused. Clicking through the Platform's UI (menu → Delete → Confirm) was rejected: it is roughly 100× slower, breaks on every UI redesign, and can only see Chats the sidebar has lazily loaded. The internal APIs are also unofficial and can change without notice, but they change far less often than the UI. Each Platform's API knowledge is therefore kept in one place so a break is a one-file fix.
