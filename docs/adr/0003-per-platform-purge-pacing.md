@@ -6,3 +6,4 @@ Claude has a bulk delete (`POST …/chat_conversations/delete_many`, the request
 
 - After any error the Chat list is re-fetched before showing the summary: a failed `delete_many` can still have deleted part of its batch.
 - ChatGPT pacing numbers are to be tuned from a live test on a throwaway account (see docs/research/platform-apis.md).
+- The live test of 2026-12-05 saw no 429 in 75 deletes, at up to 8 in flight, so the start is now 3 in flight, rising to 6. "Rate-limits single deletes hard" rests on user reports, not on that test. The adaptive back-off stays in case a 429 does come.

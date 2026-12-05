@@ -68,7 +68,7 @@ describe('Adaptive pacing (ChatGPT)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   });
 
-  it('starts with 2 deletes in flight and ramps up while they keep succeeding', async () => {
+  it('starts with the initial number of deletes in flight and ramps up while they keep succeeding', async () => {
     const { fake, purge, workspace, ids, starts, pacing } = await setup(80, { latencyMs: 3_000 });
 
     purge.request(workspace, ids);
@@ -76,9 +76,9 @@ describe('Adaptive pacing (ChatGPT)', () => {
 
     expect(purge.state.state).toBe('summary');
     expect(fake.chats()).toHaveLength(0);
-    expect(Math.max(...starts.slice(0, 5).map((s) => s.inFlight))).toBe(2);
+    expect(Math.max(...starts.slice(0, 5).map((s) => s.inFlight))).toBe(pacing.initialInFlight);
     const peak = Math.max(...starts.map((s) => s.inFlight));
-    expect(peak).toBeGreaterThan(2);
+    expect(peak).toBeGreaterThan(pacing.initialInFlight);
     expect(peak).toBeLessThanOrEqual(pacing.maxInFlight);
   });
 
@@ -128,9 +128,10 @@ describe('Adaptive pacing (ChatGPT)', () => {
   });
 
   it('halts after repeated 429s with nothing more sent, then reconciles against ChatGPT', async () => {
+    const succeeding = 2;
     const { fake, purge, workspace, ids, states, starts, pacing } = await setup(20, {
       // Two deletes succeed, then every delete is rate limited.
-      limit: (n) => (n <= 2 ? null : tooMany('10')),
+      limit: (n) => (n <= succeeding ? null : tooMany('10')),
     });
 
     purge.request(workspace, ids);
@@ -143,7 +144,7 @@ describe('Adaptive pacing (ChatGPT)', () => {
     expect(s.failure.kind).toBe('RateLimited');
     expect(starts).toHaveLength(sent);
     // Requests already in flight when backing off began don't count again.
-    expect(sent).toBeLessThanOrEqual(2 + pacing.maxConsecutiveRateLimited + 1);
+    expect(sent).toBeLessThanOrEqual(succeeding + pacing.maxConsecutiveRateLimited + pacing.initialInFlight - 1);
     expect(states.map((x) => x.state).slice(-2)).toEqual(['reconciling', 'halted']);
     expect(Object.values(s.statuses).filter((v) => v === 'deleted')).toHaveLength(2);
     expect(Object.values(s.statuses).filter((v) => v === 'failed')).toHaveLength(18);

@@ -272,13 +272,40 @@ describe('ChatGPT Adapter: failures', () => {
     expect(outcome?.ok === false && outcome.failure.retryAfterMs).toBeUndefined();
   });
 
-  it('sorts a 500 and a network error into Transient', async () => {
+  it('sorts a 500 and a network error that persist into Transient', async () => {
     const fake = withChats();
-    fake.script(deleteChat, () => new Response('{}', { status: 502 }));
+    fake.script(deleteChat, () => new Response('{}', { status: 502 }), { times: 2 });
     expect(await deleteOne(fake)).toMatchObject({ ok: false, failure: { kind: 'Transient' } });
 
+    const before = fake.requestsMatching(deleteChat).length;
     fake.script(deleteChat, () => Promise.reject(new TypeError('Failed to fetch')));
     expect(await deleteOne(fake)).toMatchObject({ ok: false, failure: { kind: 'Transient' } });
+    // A network error is not asked again.
+    expect(fake.requestsMatching(deleteChat)).toHaveLength(before + 1);
+    expect(fake.chats()).toHaveLength(2);
+  });
+
+  it('asks again after a 500, which can come back after the Chat was deleted', async () => {
+    // Live (2026-12-05): under 8 deletes in flight, 2 of 45 answered 500
+    // "Something went wrong." yet were deleted; asking again answered 404.
+    const fake = withChats();
+    const target = fake.chats()[0]!.id;
+    fake.script(deleteChat, async (req) => {
+      await fake.request(req.path, { method: 'DELETE', headers: req.headers });
+      return new Response('{"detail":"Something went wrong."}', { status: 500 });
+    });
+
+    expect(await deleteOne(fake)).toMatchObject({ id: target, ok: false, failure: { kind: 'NotFound' } });
+    expect(fake.chats().map((c) => c.id)).not.toContain(target);
+    expect(fake.requestsMatching(deleteChat)).toHaveLength(3);
+  });
+
+  it('deletes on the second try when the first answer was a passing 500', async () => {
+    const fake = withChats();
+    fake.script(deleteChat, () => new Response('{}', { status: 500 }));
+
+    expect(await deleteOne(fake)).toMatchObject({ ok: true });
+    expect(fake.chats()).toHaveLength(1);
   });
 
   it('sorts a Cloudflare challenge into ApiChanged', async () => {

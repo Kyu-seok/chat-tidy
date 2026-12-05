@@ -152,4 +152,9 @@ export const conversationNotFoundBody = (id: string) => ({
   detail: { message: 'Conversation not found', code: 'conversation_not_found', can_retry: false, conversation_id: id },
 });
 
+/** Deleting an already deleted Chat answers 404 with this: shape and code as seen live on 2026-12-05; the message is translated from the Korean locale. */
+export const conversationDeletedBody = {
+  detail: { message: 'Conversation deleted. Start a new chat.', code: 'conversation_deleted', can_retry: false },
+};
+
 export const unauthorizedBody = { detail: 'Unauthorized' };

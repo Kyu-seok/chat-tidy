@@ -27,17 +27,19 @@ const PROJECT_PAGE_SIZE = 50;
 const OPEN_CHAT = /^(?:\/g\/[^/]+)?\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 
 /**
- * How a ChatGPT Purge paces its deletes (ADR-0003). PLACEHOLDERS, to be tuned
- * by the live test (docs/research/platform-apis.md). Starting points from
- * qcrao/bulk-delete-chatGPT: 1.2 s between deletes, 60 s wait on a 429 without
- * Retry-After, the delay doubled on each 429, stop after 3.
+ * How a ChatGPT Purge paces its deletes (ADR-0003), tuned by the live test of
+ * 2026-12-05 (docs/research/platform-apis.md): 75 deletes, no 429 at up to 8
+ * in flight. A delete takes about 3 s to answer, so requests in flight set the
+ * speed; 8 in flight drew two 500s, so the ceiling stays below that. With no
+ * 429 seen, the back-off keeps qcrao/bulk-delete-chatGPT's: 60 s wait without
+ * Retry-After, the gap doubled on each 429, stop after 3.
  */
 export const CHATGPT_PACING = {
   kind: 'adaptive',
-  initialInFlight: 2,
-  maxInFlight: 4,
+  initialInFlight: 3,
+  maxInFlight: 6,
   successesPerStep: 10,
-  initialGapMs: 600,
+  initialGapMs: 300,
   gapBackoffFactor: 2,
   maxGapMs: 30_000,
   defaultRetryAfterMs: 60_000,
@@ -176,8 +178,18 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
   async function deleteChat(accountId: string, id: string) {
     const path = `/backend-api/conversation/id/${encodeURIComponent(id)}?delete_generated_artifacts=true&delete_uploaded_artifacts=true`;
     const endpoint = endpointOf('DELETE', path).replace(id, '{id}');
-    const res = await api(accountId, path, { method: 'DELETE' });
-    if (res.status !== 200) throw failureFor(res, endpoint);
+    const attempt = async () => {
+      const res = await api(accountId, path, { method: 'DELETE' });
+      if (res.status !== 200) throw failureFor(res, endpoint);
+      return res;
+    };
+    // A 5xx can come back after the Chat was deleted, and the list keeps
+    // showing it for a while: ask once more, where a 404 means it is gone.
+    // A network error (no status) is not asked again.
+    const res = await attempt().catch((e: unknown) => {
+      if (isAdapterFailure(e) && e.kind === 'Transient' && (e.details.status ?? 0) >= 500) return attempt();
+      throw e;
+    });
     if (!isRecord(res.body) || res.body.success !== true) throw apiChanged(endpoint, res, 'unexpected delete answer');
   }
 

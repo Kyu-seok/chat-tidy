@@ -1,5 +1,6 @@
 import {
   accountEntryTemplate,
+  conversationDeletedBody,
   conversationNotFoundBody,
   conversationTemplate,
   projectConversationTemplate,
@@ -110,6 +111,8 @@ export function createFakeChatGpt(options: FakeChatGptOptions = {}): FakeChatGpt
   let tokenVersion = 1;
   const token = () => `eyJ.synthetic.${tokenVersion}`;
   const sidebarPageSize = options.sidebarPageSize ?? 2;
+  /** Chats deleted so far: deleting one again answers 404 `conversation_deleted`, as live. */
+  const deleted = new Set<string>();
 
   const accountOf = (id: string) => {
     const a = accounts.find((x) => x.id === id);
@@ -263,9 +266,10 @@ export function createFakeChatGpt(options: FakeChatGptOptions = {}): FakeChatGpt
     m = p.match(/^\/backend-api\/conversation\/id\/([^/]+)$/);
     if (m && req.method === 'DELETE') {
       const i = account.chats.findIndex((c) => c.id === m![1]);
-      if (i < 0) return json(404, conversationNotFoundBody(m[1]!));
-      // Share Links are NOT removed: on the live site they outlive the Chat.
+      if (i < 0) return json(404, deleted.has(m[1]!) ? conversationDeletedBody : conversationNotFoundBody(m[1]!));
+      // Share Links are NOT removed: they outlive the Chat, per chat-cleaner (not re-checked live).
       account.chats.splice(i, 1);
+      deleted.add(m[1]!);
       return json(200, { success: true });
     }
 
