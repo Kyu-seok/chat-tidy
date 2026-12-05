@@ -30,16 +30,19 @@ const OPEN_CHAT = /^(?:\/g\/[^/]+)?\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
  * How a ChatGPT Purge paces its deletes (ADR-0003), tuned by the live test of
  * 2026-12-05 (docs/research/platform-apis.md): 75 deletes, no 429 at up to 8
  * in flight. A delete takes about 3 s to answer, so requests in flight set the
- * speed; 8 in flight drew two 500s, so the ceiling stays below that. With no
+ * speed; 8 in flight drew two 500s, so the ceiling stays below that. A Purge
+ * starts at that ceiling (#13): 30 Chats take about 15 s, where ramping up
+ * from fewer cost most of the time; the ramp only climbs back after a 429.
+ * The 200 ms gap is the one the 8-in-flight run used. With no
  * 429 seen, the back-off keeps qcrao/bulk-delete-chatGPT's: 60 s wait without
  * Retry-After, the gap doubled on each 429, stop after 3.
  */
 export const CHATGPT_PACING = {
   kind: 'adaptive',
-  initialInFlight: 3,
+  initialInFlight: 6,
   maxInFlight: 6,
   successesPerStep: 10,
-  initialGapMs: 300,
+  initialGapMs: 200,
   gapBackoffFactor: 2,
   maxGapMs: 30_000,
   defaultRetryAfterMs: 60_000,

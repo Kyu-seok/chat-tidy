@@ -29,14 +29,26 @@ const progressText = () => screen.getAllByRole('status').map((s) => s.textConten
 
 describe('Background Purge on ChatGPT', () => {
   it('shows progress with an estimated time left', async () => {
-    const fake = chatGptWith(300);
+    const fake = chatGptWith(600);
     const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake });
-    await purgeAll(panel, 300);
+    await purgeAll(panel, 600);
 
     await advance(5_000);
 
-    expect(progressText()).toMatch(/Deleting… \d+ of 300/);
+    expect(progressText()).toMatch(/Deleting… \d+ of 600/);
     expect(progressText()).toMatch(/About \d+ min left/);
+  });
+
+  it('counts the time left in seconds, in steps of 5, under a minute', async () => {
+    const fake = chatGptWith(30);
+    const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake });
+    await purgeAll(panel, 30);
+
+    await advance(4_000);
+
+    const seconds = Number(progressText().match(/About (\d+) s left/)?.[1]);
+    expect(seconds).toBeGreaterThan(0);
+    expect(seconds % 5).toBe(0);
   });
 
   it('keeps running with the panel closed; reopening shows live progress', async () => {

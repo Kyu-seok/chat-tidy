@@ -92,7 +92,7 @@ describe('Side panel: running a Purge on Claude', () => {
 
     expect(await screen.findByText('2 deleted')).toBeInTheDocument();
     expect(claude.chats('org-1').map((c) => c.name)).toEqual(['Chat 2', 'Chat 4']);
-    expect(within(row('Chat 1')).getByText('Deleted')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Chat 1' })).not.toBeInTheDocument();
 
     await panel.user.click(screen.getByRole('button', { name: 'Done' }));
     expect(await screen.findByText('0 selected')).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('Side panel: running a Purge on Claude', () => {
     expect(claude.chats('org-1')).toHaveLength(0);
   });
 
-  it('shows each row waiting, then deleted, as batches complete', async () => {
+  it('shows each row waiting, then drops it from the list as its batch completes', async () => {
     const claude = claudeWith(55);
     const { user } = renderPanel({ url: `${CLAUDE_ORIGIN}/recents`, platform: claude });
     await tickFirst(51);
@@ -130,12 +130,12 @@ describe('Side panel: running a Purge on Claude', () => {
     const secondBatch = claude.hold(deleteManyRequest);
     firstBatch.release();
     await secondBatch.reached;
-    expect(await within(row('Chat 1')).findByText('Deleted')).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.queryByRole('listitem', { name: 'Chat 1' })).not.toBeInTheDocument());
     expect(within(row('Chat 51')).getByText('Waiting')).toBeInTheDocument();
 
     secondBatch.release();
     expect(await screen.findByText('51 deleted')).toBeInTheDocument();
-    expect(within(row('Chat 51')).getByText('Deleted')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Chat 51' })).not.toBeInTheDocument();
   });
 
   it('after a partial 500, marks Chats still on Claude failed and keeps only them selected', async () => {

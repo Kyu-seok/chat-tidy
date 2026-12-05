@@ -13,14 +13,22 @@ export interface ChatBrowserProps {
   chats: Chat[];
   selectedIds: string[];
   send: SendCommand;
-  /** Set while a Purge runs or is summarised: ticking is locked and the Selection bar hidden. */
+  /**
+   * Set while a Purge runs or is summarised: its Chats are locked and Delete
+   * is hidden; the rest can be ticked into the next Selection.
+   */
   statuses?: PurgeStatuses;
 }
 
 /** The filters, the Selection bar and the visible list. Filters only change what is visible. */
 export function ChatBrowser({ chats, selectedIds, send, statuses }: ChatBrowserProps) {
   const [filter, setFilter] = useState<ChatFilter>(noFilter);
-  const visible = useMemo(() => visibleChats(chats, filter), [chats, filter]);
+  // A Chat leaves the list once the Purge has deleted it.
+  const listed = useMemo(
+    () => (statuses ? chats.filter((c) => statuses[c.id] !== 'deleted') : chats),
+    [chats, statuses],
+  );
+  const visible = useMemo(() => visibleChats(listed, filter), [listed, filter]);
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   // The last-clicked row: one end of a shift-click range.
   const anchor = useRef<string | null>(null);
@@ -34,15 +42,18 @@ export function ChatBrowser({ chats, selectedIds, send, statuses }: ChatBrowserP
   };
   return (
     <>
-      <FilterBar chats={chats} filter={filter} onChange={setFilter} />
+      <FilterBar chats={listed} filter={filter} onChange={setFilter} />
       <p>
-        {visible.length === chats.length
-          ? `${count.format(chats.length)} Chats`
-          : `Showing ${count.format(visible.length)} of ${count.format(chats.length)} Chats`}
+        {visible.length === listed.length
+          ? `${count.format(listed.length)} Chats`
+          : `Showing ${count.format(visible.length)} of ${count.format(listed.length)} Chats`}
       </p>
-      {statuses === undefined && (
-        <SelectionBar selected={selectedIds.length} visibleIds={visible.map((c) => c.id)} send={send} />
-      )}
+      <SelectionBar
+        selected={selectedIds.length}
+        visibleIds={visible.map((c) => c.id)}
+        send={send}
+        canDelete={statuses === undefined}
+      />
       <ChatList chats={visible} selected={selected} onTick={tick} statuses={statuses} />
     </>
   );
@@ -52,11 +63,14 @@ export function SelectionBar({
   selected,
   visibleIds,
   send,
+  canDelete,
 }: {
   selected: number;
   /** The visible Chats, in list order: what "Select all visible" adds. */
   visibleIds: string[];
   send: SendCommand;
+  /** False while a Purge is under way: one Purge at a time. */
+  canDelete: boolean;
 }) {
   return (
     <div className="selection-bar">
@@ -71,14 +85,16 @@ export function SelectionBar({
       <button type="button" onClick={() => send({ type: 'chattidy/clearSelection' })} disabled={selected === 0}>
         Clear
       </button>
-      <button
-        type="button"
-        className="danger"
-        onClick={() => send({ type: 'chattidy/requestPurge' })}
-        disabled={selected === 0}
-      >
-        Delete
-      </button>
+      {canDelete && (
+        <button
+          type="button"
+          className="danger"
+          onClick={() => send({ type: 'chattidy/requestPurge' })}
+          disabled={selected === 0}
+        >
+          Delete
+        </button>
+      )}
     </div>
   );
 }
@@ -88,7 +104,7 @@ export interface ChatListProps {
   selected: ReadonlySet<string>;
   /** A row's tick box was clicked, with or without Shift held. */
   onTick: (id: string, shiftKey: boolean) => void;
-  /** Each purged Chat's status while a Purge runs or is summarised; ticking is locked then. */
+  /** Each purged Chat's status while a Purge runs or is summarised; those Chats can't be ticked. */
   statuses?: PurgeStatuses;
 }
 
@@ -100,7 +116,7 @@ export function ChatList({ chats, selected, onTick, statuses }: ChatListProps) {
           key={c.id}
           chat={c}
           checked={selected.has(c.id)}
-          locked={statuses !== undefined}
+          locked={statuses?.[c.id] !== undefined}
           status={statuses?.[c.id]}
           onTick={onTick}
         />

@@ -68,18 +68,36 @@ describe('Adaptive pacing (ChatGPT)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   });
 
-  it('starts with the initial number of deletes in flight and ramps up while they keep succeeding', async () => {
-    const { fake, purge, workspace, ids, starts, pacing } = await setup(80, { latencyMs: 3_000 });
+  it('starts at the most in flight, and deletes 30 Chats (3 s each) within the 16 s target of #13', async () => {
+    const { fake, purge, workspace, ids, starts, answers, pacing } = await setup(30, { latencyMs: 3_000 });
 
     purge.request(workspace, ids);
     await confirmAndRun(purge);
 
     expect(purge.state.state).toBe('summary');
     expect(fake.chats()).toHaveLength(0);
-    expect(Math.max(...starts.slice(0, 5).map((s) => s.inFlight))).toBe(pacing.initialInFlight);
-    const peak = Math.max(...starts.map((s) => s.inFlight));
-    expect(peak).toBeGreaterThan(pacing.initialInFlight);
-    expect(peak).toBeLessThanOrEqual(pacing.maxInFlight);
+    const opening = starts.slice(0, pacing.maxInFlight).map((s) => s.inFlight);
+    expect(opening).toEqual(Array.from({ length: pacing.maxInFlight }, (_, i) => i + 1));
+    expect(Math.max(...starts.map((s) => s.inFlight))).toBe(pacing.maxInFlight);
+    // A product target, not a tuning value: a retune that misses it should fail here.
+    expect(answers.at(-1)!.at - starts[0]!.at).toBeLessThanOrEqual(16_000);
+  });
+
+  it('after a 429, climbs back up while deletes succeed', async () => {
+    const { fake, purge, workspace, ids, starts, answers, pacing } = await setup(80, {
+      latencyMs: 3_000,
+      limit: (n) => (n === 3 ? tooMany('5') : null),
+    });
+
+    purge.request(workspace, ids);
+    await confirmAndRun(purge);
+
+    expect(fake.chats()).toHaveLength(0);
+    const limitedAt = answers.find((a) => a.status === 429)!.at;
+    const after = starts.filter((s) => s.at > limitedAt);
+    expect(after[0]!.inFlight).toBe(1);
+    expect(Math.max(...after.map((s) => s.inFlight))).toBeGreaterThan(1);
+    expect(Math.max(...after.map((s) => s.inFlight))).toBeLessThanOrEqual(pacing.maxInFlight);
   });
 
   it('on a 429 with Retry-After, drops to 1 in flight and sends nothing until the wait has passed', async () => {

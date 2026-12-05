@@ -22,7 +22,8 @@ export function PurgeProgress({ statuses, etaMs }: { statuses: PurgeStatuses; et
 
 function timeLeft(etaMs: number | null): string {
   if (etaMs === null) return 'Estimating time left…';
-  if (etaMs < 60_000) return 'Less than a minute left';
+  // Under a minute, rounded to 5 s, never below 5.
+  if (etaMs < 60_000) return `About ${Math.max(5, Math.round(etaMs / 5_000) * 5)} s left`;
   return `About ${Math.round(etaMs / 60_000)} min left`;
 }
 
