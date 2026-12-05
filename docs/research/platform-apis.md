@@ -17,6 +17,7 @@ The first pass was gathered from public source code and published request captur
 - No endpoint found that deletes a chosen list of IDs. `PATCH /backend-api/conversations {is_visible:false}` is delete-all only. [code] https://github.com/sdmunozsierra/chatgpt-conversation-manager
 - Single delete (current UI): `DELETE /backend-api/conversation/id/{id}?delete_generated_artifacts=true&delete_uploaded_artifacts=true` → `{"success":true}`. [capture] chat-cleaner S5 · [code] https://github.com/qcrao/bulk-delete-chatGPT/blob/main/chatgptApi.js
   - The older `PATCH /backend-api/conversation/{id} {is_visible:false}` is still used by some tools.
+  - ChatTidy sends the `DELETE` above (`deleteChat` in `src/platforms/chatgpt/chatgpt-adapter.ts`); the live test's ~3 s per delete was measured with it.
 - Auth: `Authorization: Bearer <accessToken>` from `/api/auth/session`, plus the `oai-device-id` (from the `oai-did` cookie) and `chatgpt-account-id` headers.
 - Rate limits: single deletes do get 429s ("We've temporarily limited access to your conversations…"), sometimes even with 10 s between deletes; no exact threshold has been published. [hearsay] https://github.com/qcrao/bulk-delete-chatGPT/issues/47, /issues/52, /issues/58
   - qcrao's defaults: 1200 ms base delay, cooldown of up to 30 s after every 10 deletes; on a 429, honour `Retry-After` (60 s if absent), double the delay, stop after 3 429s. https://github.com/qcrao/bulk-delete-chatGPT/blob/main/config.js
