@@ -25,7 +25,7 @@ The first pass was gathered from public source code and published request captur
 
 ## Live test (2026-12-05)
 
-Run with the maintainer's approval on throwaway accounts (a free personal ChatGPT account and a free claude.ai account, both empty or holding one untouched Chat). Only Chats created for the test, titled `chattidy-test-…`, were deleted. The deletes replayed ChatTidy's own request and its `deleteAdaptively` loop in the page, with every request logged. Tag: [live].
+Run with the maintainer's approval on throwaway accounts (a free personal ChatGPT account and a free claude.ai account, both empty or holding one untouched Chat). Only Chats created for the test, titled `chattidy-test-…`, were deleted. The deletes replayed ChatTidy's own request and its `deleteAdaptively` loop in the page, with every request logged. Tag: [live]. To run it again: `scripts/live/README.md` (the probe scripts, and gotchas such as the free tier's message cap).
 
 ### ChatGPT: delete rate limit
 
