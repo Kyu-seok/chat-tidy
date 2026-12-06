@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "build:live": "wxt build --mode live",
     "zip": "wxt zip",
     "icons": "node scripts/make-icons.mjs",
     "typecheck": "wxt prepare && tsc --noEmit",

@@ -1,9 +1,9 @@
 // @vitest-environment node
 /// <reference types="node" />
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { zip } from 'wxt';
+import { build, zip } from 'wxt';
 
 // The production build, zipped for the Chrome Web Store (ticket #11). Built once
 // into a throwaway folder, so the real .output is left alone.
@@ -44,6 +44,10 @@ describe('the production build', () => {
     }
   });
 
+  it('logs nothing to the console under the live build\'s [ChatTidy] prefix', async () => {
+    expect(await filesContaining(join(outDir, 'chrome-mv3'), LIVE_LOG_PREFIX)).toEqual([]);
+  });
+
   it('zips into one uploadable archive', async () => {
     expect(zips).toHaveLength(1);
     const archive = await readFile(zips[0]!);
@@ -51,6 +55,36 @@ describe('the production build', () => {
     expect(archive.includes(Buffer.from('manifest.json'))).toBe(true);
   });
 });
+
+describe('the live build (npm run build:live)', () => {
+  it('logs from the content script and the background worker', async () => {
+    const liveDir = await mkdtemp(join(tmpdir(), 'chattidy-live-'));
+    try {
+      await build({ root: process.cwd(), mode: 'live', outDir: liveDir, logger: quietLogger() });
+      const logging = await filesContaining(liveDir, LIVE_LOG_PREFIX);
+      expect(logging.map((f) => f.replace(/^.*?chrome-mv3[^/]*\//, '')).sort()).toEqual([
+        'background.js',
+        'content-scripts/content.js',
+      ]);
+    } finally {
+      await rm(liveDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+});
+
+// The prefix the live build logs under (src/dev-log.ts). Literal here, so a
+// renamed prefix fails the live-build test rather than passing the store one.
+const LIVE_LOG_PREFIX = '[ChatTidy]';
+
+async function filesContaining(dir: string, text: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(js|html)$/.test(entry.name)) continue;
+    const path = join(entry.parentPath, entry.name);
+    if ((await readFile(path, 'utf8')).includes(text)) found.push(path);
+  }
+  return found;
+}
 
 function quietLogger() {
   const noop = () => {};

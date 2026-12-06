@@ -2,6 +2,7 @@ import type { ChromeLike, MessageListener } from '../chrome/chrome-like';
 import { isEngineStarted, isViewBroadcast } from '../engine/protocol';
 import { haltMessage } from '../engine/failure-messages';
 import { tally, type PurgeState } from '../engine/purge';
+import type { DevLog } from '../dev-log';
 
 /**
  * The background worker's part of a Purge: it follows the engine's view
@@ -13,14 +14,19 @@ import { tally, type PurgeState } from '../engine/purge';
 
 const BADGE_COLOR = '#4b5563';
 
-export function startPurgeTracker(chrome: ChromeLike): { stop(): void } {
+/**
+ * `devLog` (the live build only, src/dev-log.ts) gets the badge and
+ * notification calls Chrome refused; otherwise they fail silently.
+ */
+export function startPurgeTracker(chrome: ChromeLike, devLog?: DevLog): { stop(): void } {
+  const reportFailure = (api: string) => (e: unknown) => devLog?.(`${api} failed`, e instanceof Error ? e.message : String(e));
   /** Tabs showing a badge. */
   const badged = new Set<number>();
   /** Tabs whose running Purge is paced adaptively: notify when it ends. */
   const paced = new Set<number>();
 
   const setBadge = (tabId: number, text: string) => {
-    void chrome.action.setBadgeText({ tabId, text }).catch(() => {});
+    void chrome.action.setBadgeText({ tabId, text }).catch(reportFailure('action.setBadgeText'));
   };
 
   function follow(tabId: number, platformName: string | null, purge: PurgeState | null) {
@@ -28,7 +34,9 @@ export function startPurgeTracker(chrome: ChromeLike): { stop(): void } {
       const { done, total } = tally(purge.statuses);
       if (!badged.has(tabId)) {
         badged.add(tabId);
-        void chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_COLOR }).catch(() => {});
+        void chrome.action
+          .setBadgeBackgroundColor({ tabId, color: BADGE_COLOR })
+          .catch(reportFailure('action.setBadgeBackgroundColor'));
       }
       setBadge(tabId, `${done}/${total}`);
       if (purge.state === 'running' && purge.etaMs !== undefined) paced.add(tabId);
@@ -50,7 +58,7 @@ export function startPurgeTracker(chrome: ChromeLike): { stop(): void } {
         title: 'ChatTidy',
         message,
       })
-      .catch(() => {});
+      .catch(reportFailure('notifications.create'));
   }
 
   const listener: MessageListener = (message, sender) => {

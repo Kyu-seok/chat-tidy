@@ -7,6 +7,7 @@ import { contentScriptRunsOn, startContentScript } from '../engine/content-scrip
 import { UNDO_SECONDS } from '../engine/purge';
 import { Panel } from '../panel/Panel';
 import { startPurgeTracker } from '../background/purge-tracker';
+import type { DevLog } from '../dev-log';
 import { createFakeChrome, type FakeChrome, type FakeTab } from './fake-chrome';
 
 /**
@@ -32,13 +33,15 @@ export interface RenderPanelOptions {
   platform?: FakePlatformForTab;
   /** Reuse a fake browser (e.g. to reopen the panel). */
   chrome?: FakeChrome;
+  /** Turns on the live build's log (src/dev-log.ts) in the tab and the background worker. */
+  devLog?: DevLog;
 }
 
 export function renderPanel(options: RenderPanelOptions) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
-  const chrome = options.chrome ?? withBackground(createFakeChrome());
+  const chrome = options.chrome ?? withBackground(createFakeChrome(), options.devLog);
   let reloads = 0;
-  const tab = openPlatformTab(chrome, options.url, options.platform, () => (reloads += 1));
+  const tab = openPlatformTab(chrome, options.url, options.platform, () => (reloads += 1), options.devLog);
   const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
   let view = render(<Panel chrome={chrome.extensionContext()} />);
   return {
@@ -94,8 +97,8 @@ export async function confirmPurge(user: User, label: string) {
 }
 
 /** A fresh fake browser runs the background worker, as the extension would. */
-function withBackground(chrome: FakeChrome): FakeChrome {
-  startPurgeTracker(chrome.extensionContext());
+function withBackground(chrome: FakeChrome, devLog?: DevLog): FakeChrome {
+  startPurgeTracker(chrome.extensionContext(), devLog);
   return chrome;
 }
 
@@ -110,9 +113,10 @@ export function openPlatformTab(
   url: string,
   platform?: FakePlatformForTab,
   onReload: () => void = () => {},
+  devLog?: DevLog,
 ): FakeTab {
   const tab = chrome.openTab(url);
-  startPlatformPage(tab, tab.chrome, platform, onReload);
+  startPlatformPage(tab, tab.chrome, platform, onReload, devLog);
   return tab;
 }
 
@@ -126,10 +130,11 @@ function startPlatformPage(
   tabChrome: ChromeLike,
   platform?: FakePlatformForTab,
   onReload: () => void = () => {},
+  devLog?: DevLog,
 ) {
   if (!contentScriptRunsOn(tab.url)) return;
   const page: PageContext = { url: () => tab.url, cookie: platform?.cookie ?? (() => '') };
   const request: RequestFn =
     platform?.request ?? (async () => new Response('no fake Platform given', { status: 599 }));
-  startContentScript({ chrome: tabChrome, page, request, reloadPage: onReload });
+  startContentScript({ chrome: tabChrome, page, request, reloadPage: onReload, devLog });
 }
