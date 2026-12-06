@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen, within } from '@testing-library/react';
-import { confirmPurge, renderPanel, row, tick } from '../testing/render-panel';
+import { confirmPurge, reloadPlatformTab, renderPanel, row, tick } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
 import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, makeChatGptChats } from '../testing/fake-chatgpt';
 
@@ -101,10 +101,8 @@ describe('Side panel: during a Purge', () => {
     await panel.user.click(screen.getByRole('button', { name: 'Clear' }));
     expect(await screen.findByText('0 selected')).toBeInTheDocument();
 
-    // The tab reloads before the summary is dismissed.
-    panel.close();
-    panel.tab.close();
-    renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake, chrome: panel.chrome });
+    // The tab reloads before the summary is dismissed; the panel stays open.
+    reloadPlatformTab(panel.tab, fake);
     expect(await screen.findByRole('checkbox', { name: 'Chat 2' })).not.toBeChecked();
     expect(screen.getByText('0 selected')).toBeInTheDocument();
   });

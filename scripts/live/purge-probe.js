@@ -4,18 +4,25 @@
 // Paste into the page (javascript_tool) on a logged-in THROWAWAY account after
 // setting window.__ctPolicy to the policy under test, e.g. CHATGPT_PACING from
 // src/platforms/chatgpt/chatgpt-adapter.ts (without `kind`). Only Chats titled
-// `chattidy-test-…` are deleted. Runs detached; poll window.__ct until `done`.
+// `chattidy-test-…` and created since snapshot.js ran are deleted. Runs
+// detached; poll window.__ct until `done`.
 window.__ct = { done: false, log: [], events: [], error: null };
 (async () => {
   const policy = window.__ctPolicy;
   if (!policy) throw new Error('set window.__ctPolicy first (copy CHATGPT_PACING)');
+  const keep = JSON.parse(localStorage.__ctKeep ?? 'null');
+  if (!keep) throw new Error('run snapshot.js first');
+  const kept = new Set(keep.ids);
   const ct = window.__ct;
   ct.policy = policy;
   const s = await fetch('/api/auth/session', { credentials: 'include' }).then((r) => r.json());
+  if (s.account.id !== keep.accountId) throw new Error('the snapshot is of another account: run snapshot.js again');
   const did = document.cookie.split('; ').find((c) => c.startsWith('oai-did='))?.split('=').slice(1).join('=');
   const H = { authorization: 'Bearer ' + s.accessToken, 'chatgpt-account-id': s.account.id, ...(did ? { 'oai-device-id': did } : {}) };
   const list = await fetch('/backend-api/conversations?offset=0&limit=100&order=updated&is_archived=false', { headers: H }).then((r) => r.json());
-  const ids = list.items.filter((i) => typeof i.title === 'string' && i.title.startsWith('chattidy-test-')).map((i) => i.id);
+  const ids = list.items
+    .filter((i) => !kept.has(i.id) && typeof i.title === 'string' && i.title.startsWith('chattidy-test-'))
+    .map((i) => i.id);
   ct.total = ids.length;
   // The Adapter lists Share Links once before the first delete.
   ct.sharesStatus = (await fetch('/backend-api/shared_conversations?order=created&offset=0&limit=50', { headers: H })).status;
