@@ -156,11 +156,11 @@ export function createFakeChrome(): FakeChrome {
     },
     action: {
       async setBadgeText({ text, tabId }) {
-        refuse(badgeFails, 'setBadgeText');
+        refuse(badgeFails, 'action.setBadgeText');
         badges.set(tabId ?? 'global', text);
       },
       async setBadgeBackgroundColor() {
-        refuse(badgeFails, 'setBadgeBackgroundColor');
+        refuse(badgeFails, 'action.setBadgeBackgroundColor');
       },
     },
     notifications: {

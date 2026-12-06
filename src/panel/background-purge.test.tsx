@@ -146,3 +146,29 @@ describe('Claude Purge pacing', () => {
     expect(panel.chrome.notifications).toEqual([]);
   });
 });
+
+/** The live build's log (src/dev-log.ts, issue #15) gets the calls Chrome refused; a store build drops them. */
+describe('Live build log in the background worker', () => {
+  async function purgeOnChatGpt(refuse: (chrome: RenderedPanel['chrome']) => void) {
+    const devLog = vi.fn();
+    const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: chatGptWith(2), devLog });
+    refuse(panel.chrome);
+    await purgeAll(panel, 2);
+    expect(await screen.findByText('2 deleted')).toBeInTheDocument();
+    return devLog;
+  }
+
+  it('logs a finish notification Chrome refused', async () => {
+    const devLog = await purgeOnChatGpt((chrome) => chrome.failNotifications(true));
+    await vi.waitFor(() =>
+      expect(devLog).toHaveBeenCalledWith({ kind: 'chrome refused', api: 'notifications.create', reason: expect.stringMatching(/refused/) }),
+    );
+  });
+
+  it('logs a badge update Chrome refused', async () => {
+    const devLog = await purgeOnChatGpt((chrome) => chrome.failBadge(true));
+    await vi.waitFor(() =>
+      expect(devLog).toHaveBeenCalledWith({ kind: 'chrome refused', api: 'action.setBadgeText', reason: expect.stringMatching(/refused/) }),
+    );
+  });
+});

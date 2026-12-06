@@ -19,7 +19,7 @@ const BADGE_COLOR = '#4b5563';
  * notification calls Chrome refused; otherwise they fail silently.
  */
 export function startPurgeTracker(chrome: ChromeLike, devLog?: DevLog): { stop(): void } {
-  const reportFailure = (api: string) => (e: unknown) => devLog?.(`${api} failed`, e instanceof Error ? e.message : String(e));
+  const reportFailure = (api: string) => (e: unknown) => devLog?.({ kind: 'chrome refused', api, reason: e instanceof Error ? e.message : String(e) });
   /** Tabs showing a badge. */
   const badged = new Set<number>();
   /** Tabs whose running Purge is paced adaptively: notify when it ends. */

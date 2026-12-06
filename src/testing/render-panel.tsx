@@ -41,7 +41,7 @@ export function renderPanel(options: RenderPanelOptions) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   const chrome = options.chrome ?? withBackground(createFakeChrome(), options.devLog);
   let reloads = 0;
-  const tab = openPlatformTab(chrome, options.url, options.platform, () => (reloads += 1), options.devLog);
+  const tab = openPlatformTab(chrome, options.url, options.platform, { onReload: () => (reloads += 1), devLog: options.devLog });
   const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
   let view = render(<Panel chrome={chrome.extensionContext()} />);
   return {
@@ -107,16 +107,23 @@ export async function waitOutCountdown() {
   await act(() => vi.advanceTimersByTimeAsync(UNDO_SECONDS * 1000));
 }
 
+/** How the content script in a fake Platform tab runs. */
+export interface PlatformPageOptions {
+  /** Called when the content script reloads the tab. */
+  onReload?: () => void;
+  /** Turns on the live build's log (src/dev-log.ts) in the tab. */
+  devLog?: DevLog;
+}
+
 /** Opens a tab and, as Chrome would, starts the content script if the URL matches. */
 export function openPlatformTab(
   chrome: FakeChrome,
   url: string,
   platform?: FakePlatformForTab,
-  onReload: () => void = () => {},
-  devLog?: DevLog,
+  page: PlatformPageOptions = {},
 ): FakeTab {
   const tab = chrome.openTab(url);
-  startPlatformPage(tab, tab.chrome, platform, onReload, devLog);
+  startPlatformPage(tab, tab.chrome, platform, page);
   return tab;
 }
 
@@ -129,8 +136,7 @@ function startPlatformPage(
   tab: FakeTab,
   tabChrome: ChromeLike,
   platform?: FakePlatformForTab,
-  onReload: () => void = () => {},
-  devLog?: DevLog,
+  { onReload = () => {}, devLog }: PlatformPageOptions = {},
 ) {
   if (!contentScriptRunsOn(tab.url)) return;
   const page: PageContext = { url: () => tab.url, cookie: platform?.cookie ?? (() => '') };
