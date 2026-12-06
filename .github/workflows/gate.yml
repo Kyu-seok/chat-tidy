@@ -7,6 +7,8 @@ on:
 jobs:
   gate:
     runs-on: ubuntu-latest
+    # The gate takes about a minute; a hung test run (#16) would otherwise hold the runner for 6 hours.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
