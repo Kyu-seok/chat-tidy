@@ -34,14 +34,33 @@ Run with the maintainer's approval on throwaway accounts (a free personal ChatGP
 |---|---|---|---|---|
 | 1 | 30 | the policy then shipped: 2 → 4 in flight, 600 ms gap | 34.0 s (0.9/s) | 30 × 200 |
 | 2 | 45 | 8 in flight, 200 ms gap | 18.6 s (2.4/s) | 43 × 200, 2 × 500 |
+| 3 (2026-12-06) | 30 | `CHATGPT_PACING` as shipped after #13: 6 in flight from the first request, 200 ms gap | 17.2 s (1.7/s) | 30 × 200 |
 
 - No 429 in 75 deletes, and no `Retry-After` or rate-limit headers on any answer. The threshold, if there is one for deletes, lies above about 2.4 deletes a second sustained for 20 s. The 429 body and `Retry-After` behaviour are still unrecorded.
 - Each delete takes 2.4–4.1 s to answer (median 2.9 s), so the number in flight sets the speed. The gap between starts hardly matters.
 - The two 500s (`{"detail":"Something went wrong."}`) came with 7 others in flight. Both Chats were deleted anyway: the list still showed them right after, but deleting them again answered 404. The Adapter now asks once more after a 5xx (not after a network error).
 - Deleting an already deleted Chat answers 404 `{"detail":{"message":…,"code":"conversation_deleted","can_retry":false}}`, so a 404 means gone.
 - Pacing now: 3 → 6 in flight, 300 ms gap; back-off unchanged (`CHATGPT_PACING`).
+- Run 3 (2026-12-06, a second throwaway account holding 2 untouched Chats): the probe replayed `CHATGPT_PACING` as shipped after #13. Six were in flight from the first request, and the last delete was sent at 14.3 s. Answers took 2.6–3.9 s (median 3.0 s). No 429, no 5xx and no rate-limit headers. The 2 untouched Chats were still listed afterwards. 17.2 s is the time for the deletes alone; a Purge in the extension also lists Share Links first and re-lists after. So 6 in flight from the start is confirmed safe at this scale, but the deletes alone take just over #13's ~15 s target. Closing that gap needs more in flight, which is out of #13's scope.
 - Creating test Chats: a free account hit "You've reached our limit of messages per hour" after about 45 one-word Chats in 15 minutes. That limit is on sending messages, not deleting. Plan larger runs across hours or on a paid throwaway account.
 - Renaming (`PATCH /backend-api/conversation/{id}` `{title}`) 75 times, one at a time about 1 s apart: all 200.
+
+### ChatGPT: Share Links (2026-12-06)
+
+- A Share Link dies with its Chat. Shared through the UI, the public `/share/{id}` page answered 200; 3 s after `DELETE /backend-api/conversation/id/{id}` it answered 404, and `shared_conversations` no longer listed it. So the Adapter's revoke before each delete is not needed. [live]
+- A ChatTidy Purge of a shared Chat (the extension build): the Chat and its Share Link were both gone afterwards, with no failure in the summary. The extension's own requests are not visible to the test tooling, so the revoke answer itself was not seen. [live]
+- `DELETE /backend-api/share/{id}` for a Share Link that is already gone answers **200 `null`**, not 404. The Adapter's "404 means already revoked" case may never fire. [live]
+- `shared_conversations` items carry the whole conversation record (`id` is the share id, plus `conversation_id`, `title`, `mapping`, …), under `{items, total, limit, offset}`. [live]
+- A Chat's error messages follow the browser's language, not the account's app language: with the app set to English, the 404 `conversation_deleted` message was still Korean. The `code` field is stable. [live]
+
+### ChatGPT: the extension (2026-12-06, unpacked build in Brave)
+
+- The panel names a personal account "Personal". [live]
+- The Selection comes back after a page reload. [live]
+- A pinned Chat shows the Protected badge. `pinned_time` is set by pinning, and so is `is_starred` (`true`): it is not always null, as the Adapter's comment says. [live]
+- During a ChatGPT Purge the icon badge counts `n/total`. [live]
+- The finish notification never showed. From the service worker console, `chrome.notifications.getPermissionLevel` answered `granted` and `create` resolved with an id, but nothing appeared on screen. The extension's part works; the OS or browser setting hid it. Note the tracker swallows `create` errors, so a real failure would leave no trace. [live]
+- Purges of 6 and 10 test Chats (the open Chat and a pinned one among them) deleted them all with no failure, and left the untouched Chats alone. The order of deletes, and so whether the open Chat goes last, was not seen: the extension's requests only show in the page's DevTools if it is open before the Purge. [live]
 
 ### ChatGPT: other checks
 
@@ -59,6 +78,17 @@ Run with the maintainer's approval on throwaway accounts (a free personal ChatGP
 - Without the session cookie, `delete_many` and `/api/organizations` answer 403 `permission_error` with `error_code: "account_session_invalid"`, which the Adapter reads as logged out. [live]
 - Deleting the Chat open in the tab (by a direct request, as ChatTidy does) leaves the page as it was: it keeps showing the deleted Chat until navigated away. [live]
 
+### Claude: the extension (2026-12-06, unpacked build in Brave)
+
+- The panel shows the Workspace's own name, which for a free account is "<email>'s Organization". [live]
+- Pinning a Chat in the current UI sets `is_starred: true`; the panel shows it as Protected, and "Select all visible" leaves it unticked. [live]
+- The current claude.ai UI has no Archive in a Chat's menu (Pin, Rename, Add to project, Share chat, Delete), so archived Chats could not be made to check `archived=false` against. [live]
+- A Purge of 4 test Chats sent one `delete_many` with `{"conversation_uuids": [...]}` in list order (newest first), and the summary read "4 deleted". [live]
+- The open Chat goes last: with c006 open and listed first, the `delete_many` payload read `[c005, c006]`. [live]
+- Logging out in another tab during the Undo countdown reloaded the claude.ai tab. No `delete_many` was recorded, and both Chats were still there after logging back in. The side panel stayed open and froze on "Deleting… 0 of 2" with Delete hidden, through page reloads, until the extension was turned off and on. [live]
+- Cause (read from the code, not seen live): the side panel stays open while its tab reloads, ignored the fresh content script (its view sequence starts again) and never asked it to load. Fix, checked against the fakes only, not yet re-run live: a content script announces itself as it starts (`chattidy/started`, with an id per start), and the panel follows and loads that engine; the background tracker clears the tab's badge too. Not covered: a tab that navigates away from the Platform leaves no content script, so the panel still shows the old view until reopened.
+- The 403 `account_session_invalid` answer mid-Purge is still unseen live: the logout reloaded the page before a request went out.
+
 ### Still to check (needs the unpacked extension loaded)
 
-The panel on both sites (Workspace name, full listing, running count), the Selection surviving a reload, the Protected badge layout, the icon badge during a Purge and the notification after it, that a Purge deletes the Chat open in the tab last, losing the session mid-Purge, ChatGPT Share Link revoke (`DELETE /backend-api/share/{id}`), a 429 body, and replacing the fixtures with recorded, anonymised HAR responses.
+A 429 body and `Retry-After`; whether ChatGPT's "Select all visible" skips a pinned Chat (seen on Claude, same panel code); a delete answered 403 after the session ends without the page reloading; archived Claude Chats (the UI no longer archives); replacing the fixtures with recorded, anonymised HAR responses.

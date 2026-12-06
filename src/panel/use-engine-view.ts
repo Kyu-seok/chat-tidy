@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChromeLike, MessageListener } from '../chrome/chrome-like';
-import { isViewBroadcast, type EngineView, type PanelCommand, type SequencedView } from '../engine/protocol';
+import { isEngineStarted, isViewBroadcast, type EngineView, type PanelCommand, type SequencedView } from '../engine/protocol';
 
 export type PanelState =
   | { kind: 'connecting' }
@@ -25,12 +25,17 @@ export function useEngineView(chrome: ChromeLike): EngineConnection {
 
   useEffect(() => {
     let tabId: number | null = null;
+    /** The engine followed: the first to answer, then each that starts in the tab. */
+    let engine: string | null = null;
     let latest = 0;
     let disposed = false;
-    const accept = ({ seq, view }: SequencedView) => {
-      if (disposed || seq < latest) return;
-      latest = seq;
-      setState({ kind: 'engine', view });
+    const accept = (answer: SequencedView) => {
+      if (disposed) return;
+      engine ??= answer.engine;
+      // A late answer from an engine the tab has since replaced is dropped.
+      if (answer.engine !== engine || answer.seq < latest) return;
+      latest = answer.seq;
+      setState({ kind: 'engine', view: answer.view });
     };
     sendRef.current = (command) => {
       if (tabId === null) return;
@@ -40,7 +45,14 @@ export function useEngineView(chrome: ChromeLike): EngineConnection {
       );
     };
     const listener: MessageListener = (message, sender) => {
-      if (isViewBroadcast(message) && tabId !== null && sender.tab?.id === tabId) accept(message);
+      if (tabId === null || sender.tab?.id !== tabId) return;
+      if (isViewBroadcast(message)) return accept(message);
+      if (isEngineStarted(message)) {
+        // The tab (re)loaded under the open panel: follow the fresh engine and load it.
+        engine = message.engine;
+        latest = 0;
+        sendRef.current({ type: 'chattidy/load' });
+      }
     };
     chrome.runtime.onMessage.addListener(listener);
 
@@ -54,7 +66,8 @@ export function useEngineView(chrome: ChromeLike): EngineConnection {
         accept((await chrome.tabs.sendMessage(tab.id, command)) as SequencedView);
       } catch {
         // Without the `tabs` permission a URL is visible only on Platform hosts.
-        if (!disposed) setState({ kind: tab.url ? 'reloadTab' : 'noPlatformTab' });
+        // Unless a fresh engine has answered since (the tab was still loading).
+        if (!disposed && engine === null) setState({ kind: tab.url ? 'reloadTab' : 'noPlatformTab' });
       }
     })();
 

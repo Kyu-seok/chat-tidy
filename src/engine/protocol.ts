@@ -4,8 +4,9 @@ import type { PurgeState } from './purge';
 /**
  * Messages between the side panel and the engine in the Platform tab.
  * Panel → tab: commands via `tabs.sendMessage`, answered with an EngineView.
- * Tab → extension: `chattidy/view` broadcasts via `runtime.sendMessage`
- * (side panel and background both receive them).
+ * Tab → extension, via `runtime.sendMessage` (side panel and background both
+ * receive them): `chattidy/view` broadcasts, and `chattidy/started` as a
+ * content script starts (its tab loaded or reloaded).
  */
 
 export type EngineView =
@@ -69,8 +70,14 @@ const COMMANDS: ReadonlySet<string> = new Set<PanelCommand['type']>([
   'chattidy/reloadPage',
 ]);
 
-/** A view stamped with a sequence number, so the panel keeps the newest. */
+/**
+ * A view stamped with its engine and a sequence number, so the panel keeps the
+ * newest view of the engine it follows. Each content script start is a new
+ * engine whose sequence starts again.
+ */
 export interface SequencedView {
+  /** Random per content-script start. */
+  engine: string;
   seq: number;
   view: EngineView;
 }
@@ -79,11 +86,30 @@ export interface ViewBroadcast extends SequencedView {
   type: 'chattidy/view';
 }
 
+/** A message's `type`, if it has one. */
+function messageType(m: unknown): unknown {
+  return typeof m === 'object' && m !== null ? (m as { type?: unknown }).type : undefined;
+}
+
 export function isViewBroadcast(m: unknown): m is ViewBroadcast {
-  return typeof m === 'object' && m !== null && (m as { type?: unknown }).type === 'chattidy/view';
+  return messageType(m) === 'chattidy/view';
 }
 
 export function isPanelCommand(m: unknown): m is PanelCommand {
-  const t = typeof m === 'object' && m !== null ? (m as { type?: unknown }).type : undefined;
+  const t = messageType(m);
   return typeof t === 'string' && COMMANDS.has(t);
+}
+
+/**
+ * Sent by a content script as it starts. The side panel stays open while its
+ * tab reloads, so it learns here that the engine it followed is gone and a
+ * fresh one (with its own sequence) is waiting to be loaded.
+ */
+export interface EngineStarted {
+  type: 'chattidy/started';
+  engine: string;
+}
+
+export function isEngineStarted(m: unknown): m is EngineStarted {
+  return messageType(m) === 'chattidy/started';
 }

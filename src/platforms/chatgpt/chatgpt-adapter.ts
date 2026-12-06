@@ -174,7 +174,7 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
     const path = `/backend-api/share/${encodeURIComponent(shareId)}`;
     const endpoint = endpointOf('DELETE', path).replace(shareId, '{share}');
     const res = await api(accountId, path, { method: 'DELETE' });
-    // 404: already revoked.
+    // Live, a Share Link already gone answers 200 `null`; 404 is kept as gone too.
     if (res.status !== 200 && res.status !== 204 && res.status !== 404) throw failureFor(res, endpoint);
   }
 
@@ -286,8 +286,9 @@ export function createChatGptAdapter(page: PageContext, request: RequestFn): Pla
       // One request at a time within a call; the engine runs calls side by side.
       for (const id of ids) {
         try {
-          // Share Links outlive a deleted Chat, so revoke them first; if that
-          // fails, the Chat is left alone.
+          // Revoke Share Links first; if that fails, the Chat is left alone.
+          // Live (2026-12-06) a Share Link died with its Chat anyway, so this
+          // may be dropped: see docs/research/platform-apis.md.
           for (const shareId of shares.get(id) ?? []) await revokeShare(workspace.id, shareId);
           shares.delete(id);
           await deleteChat(workspace.id, id);
@@ -319,7 +320,7 @@ function toChat(item: unknown, endpoint: string, res: JsonResponse): RawChat {
     id: item.id,
     title: item.title ?? '',
     updatedAt: item.update_time,
-    // `is_starred` is legacy (always null); pinning sets `pinned_time`.
+    // Pinning sets `pinned_time` (and, live, `is_starred: true` too).
     isProtected: typeof item.pinned_time === 'string',
     // Custom-GPT Chats carry `g-…`; only `g-p-…` is a Project.
     projectId: typeof gizmo === 'string' && gizmo.startsWith('g-p-') ? gizmo : null,

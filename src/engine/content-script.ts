@@ -12,7 +12,7 @@ import { addListed, emptySelection, keepListed, toggle, without, type Selection 
 import { createSelectionStore } from '../selection/selection-store';
 import { loadErrorMessage } from './failure-messages';
 import { createPurge, deletedIds, type PurgeMachine } from './purge';
-import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
+import { isPanelCommand, type EngineStarted, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
 /**
  * The engine hosted by the content script in the Platform tab. All Platform
@@ -100,13 +100,15 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       onFinished: (gone) => release(without(owned, gone)),
     });
   let generation = 0;
+  /** This start of the content script; a reload is a new engine. */
+  const engine = crypto.randomUUID();
   let seq = 0;
 
   const publish = (next: EngineView) => {
     view = next;
     seq += 1;
     // Nobody listening (panel closed) is normal.
-    chrome.runtime.sendMessage({ type: 'chattidy/view', seq, view }).catch(() => {});
+    chrome.runtime.sendMessage({ type: 'chattidy/view', engine, seq, view }).catch(() => {});
   };
 
   const publishReady = () => {
@@ -229,8 +231,10 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
   const listener = (message: unknown, _sender: unknown, sendResponse: (r?: unknown) => void) => {
     if (!isPanelCommand(message)) return;
     handle(message);
-    sendResponse({ seq, view } satisfies SequencedView);
+    sendResponse({ engine, seq, view } satisfies SequencedView);
   };
   chrome.runtime.onMessage.addListener(listener);
+  // A panel already open on this tab (it reloaded) reconnects; nobody listening is normal.
+  chrome.runtime.sendMessage({ type: 'chattidy/started', engine } satisfies EngineStarted).catch(() => {});
   return { stop: () => chrome.runtime.onMessage.removeListener(listener) };
 }

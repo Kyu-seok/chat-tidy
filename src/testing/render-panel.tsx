@@ -1,6 +1,7 @@
 import { expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import type { ChromeLike } from '../chrome/chrome-like';
 import type { PageContext, RequestFn } from '../platforms/adapter';
 import { contentScriptRunsOn, startContentScript } from '../engine/content-script';
 import { UNDO_SECONDS } from '../engine/purge';
@@ -111,11 +112,24 @@ export function openPlatformTab(
   onReload: () => void = () => {},
 ): FakeTab {
   const tab = chrome.openTab(url);
-  if (contentScriptRunsOn(url)) {
-    const page: PageContext = { url: () => tab.url, cookie: platform?.cookie ?? (() => '') };
-    const request: RequestFn =
-      platform?.request ?? (async () => new Response('no fake Platform given', { status: 599 }));
-    startContentScript({ chrome: tab.chrome, page, request, reloadPage: onReload });
-  }
+  startPlatformPage(tab, tab.chrome, platform, onReload);
   return tab;
+}
+
+/** Reloads a Platform tab in place (same id) and, as Chrome would, starts a fresh content script. */
+export function reloadPlatformTab(tab: FakeTab, platform?: FakePlatformForTab) {
+  startPlatformPage(tab, tab.reload(), platform);
+}
+
+function startPlatformPage(
+  tab: FakeTab,
+  tabChrome: ChromeLike,
+  platform?: FakePlatformForTab,
+  onReload: () => void = () => {},
+) {
+  if (!contentScriptRunsOn(tab.url)) return;
+  const page: PageContext = { url: () => tab.url, cookie: platform?.cookie ?? (() => '') };
+  const request: RequestFn =
+    platform?.request ?? (async () => new Response('no fake Platform given', { status: 599 }));
+  startContentScript({ chrome: tabChrome, page, request, reloadPage: onReload });
 }
