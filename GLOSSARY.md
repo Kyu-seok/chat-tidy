@@ -17,7 +17,7 @@ The set of Chats the user has marked for deletion.
 _Avoid_: Checked items, queue
 
 **Purge**:
-One confirmed run that deletes every Chat in a Selection.
+One confirmed run that deletes the Chats in a Selection. From confirmation it owns those Chats, and the Selection starts over.
 _Avoid_: Batch, job, bulk delete
 
 **Protected Chat**:

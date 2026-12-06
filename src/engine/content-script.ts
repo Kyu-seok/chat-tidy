@@ -12,7 +12,7 @@ import { addListed, emptySelection, keepListed, toggle, without, type Selection 
 import { createSelectionStore } from '../selection/selection-store';
 import { loadErrorMessage } from './failure-messages';
 import { createPurge, deletedIds, type PurgeMachine } from './purge';
-import { isPanelCommand, type EngineView, type PanelCommand, type SequencedView } from './protocol';
+import { isPanelCommand, type EngineStarted, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
 /**
  * The engine hosted by the content script in the Platform tab. All Platform
@@ -47,14 +47,23 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
   let view: EngineView = adapter ? { phase: 'detecting' } : { phase: 'unsupported' };
   let loaded: Loaded | null = null;
   let selection: Selection = emptySelection;
+  /** The Chats the current Purge owns, from confirming until it ends or is undone. */
+  let owned: Selection = emptySelection;
   const store = createSelectionStore(chrome.storage.local);
   /** The last save failed (e.g. storage full): the panel says so. */
   let selectionUnsaved = false;
   let saves = 0;
-  const save = (next: Selection) => {
+  /**
+   * Saves the Selection plus the owned Chats not yet deleted, so a Purge cut
+   * short (the tab closes or reloads) leaves exactly its undeleted Chats selected.
+   */
+  const save = () => {
     if (!adapter || !loaded) return;
     const n = ++saves;
-    void store.save(adapter.platform, loaded.workspace.id, next).then(
+    const current = purge?.state;
+    const gone = current && 'statuses' in current ? deletedIds(current.statuses) : [];
+    const saving = new Set([...selection, ...without(owned, gone)]);
+    void store.save(adapter.platform, loaded.workspace.id, saving).then(
       () => saved(n, true),
       () => saved(n, false),
     );
@@ -67,30 +76,39 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
   };
   const setSelection = (next: Selection) => {
     selection = next;
-    save(next);
+    save();
+  };
+  /** The Purge takes `ids` out of the Selection. */
+  const own = (ids: Iterable<string>) => {
+    owned = new Set(ids);
+    setSelection(without(selection, owned));
+  };
+  /** The Purge lets go of its Chats; the ones in `back` return to the Selection. */
+  const release = (back: Iterable<string>) => {
+    owned = emptySelection;
+    setSelection(new Set([...selection, ...back]));
   };
   const purge: PurgeMachine | null =
     adapter &&
     createPurge(adapter, {
       onChange: (state) => {
-        // Saved as each batch lands, so a Purge cut short leaves exactly the
-        // undeleted Chats selected.
-        if (state.state === 'running') {
-          save(without(selection, deletedIds(state.statuses)));
-        }
+        // Saved as each batch lands.
+        if (state.state === 'running') save();
         publishReady();
       },
-      // A fully successful Purge empties the Selection; failed Chats stay selected.
-      onFinished: (deletedIds) => setSelection(without(selection, deletedIds)),
+      // Failed Chats return to the Selection (the panel keeps them locked until dismissed).
+      onFinished: (gone) => release(without(owned, gone)),
     });
   let generation = 0;
+  /** This start of the content script; a reload is a new engine. */
+  const engine = crypto.randomUUID();
   let seq = 0;
 
   const publish = (next: EngineView) => {
     view = next;
     seq += 1;
     // Nobody listening (panel closed) is normal.
-    chrome.runtime.sendMessage({ type: 'chattidy/view', seq, view }).catch(() => {});
+    chrome.runtime.sendMessage({ type: 'chattidy/view', engine, seq, view }).catch(() => {});
   };
 
   const publishReady = () => {
@@ -146,19 +164,21 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
     return true;
   }
 
-  /** Commands that change the list or the Selection: never under a Purge in progress (the panel just rejoins it). */
-  const ONLY_WHEN_IDLE: ReadonlySet<PanelCommand['type']> = new Set([
-    'chattidy/load',
+  /** Commands that reload the list or start a Purge: never while a Purge is under way (the panel just rejoins it). */
+  const ONLY_WHEN_IDLE: ReadonlySet<PanelCommand['type']> = new Set(['chattidy/load', 'chattidy/requestPurge']);
+  /** Commands that change the Selection: not while a Purge waits to be confirmed or counts down. */
+  const SELECTING: ReadonlySet<PanelCommand['type']> = new Set([
     'chattidy/toggleChat',
     'chattidy/selectMany',
     'chattidy/clearSelection',
-    'chattidy/requestPurge',
   ]);
 
   function handle(command: PanelCommand) {
     // Off a Platform there is nothing to do; the answer still carries the view.
     if (!adapter || !purge) return;
-    if (ONLY_WHEN_IDLE.has(command.type) && purge.state.state !== 'idle') return;
+    const purgeState = purge.state;
+    if (ONLY_WHEN_IDLE.has(command.type) && purgeState.state !== 'idle') return;
+    if (SELECTING.has(command.type) && (purgeState.state === 'confirming' || purgeState.state === 'countdown')) return;
     switch (command.type) {
       case 'chattidy/load':
         void load(adapter);
@@ -166,12 +186,12 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       case 'chattidy/getView':
         return;
       case 'chattidy/toggleChat':
-        if (!loaded?.chats.some((c) => c.id === command.id)) return;
+        if (!loaded?.chats.some((c) => c.id === command.id) || owned.has(command.id)) return;
         setSelection(toggle(selection, command.id));
         return publishReady();
       case 'chattidy/selectMany':
         if (!loaded) return;
-        setSelection(addListed(selection, command.ids, loaded.chats));
+        setSelection(addListed(selection, without(new Set(command.ids), owned), loaded.chats));
         return publishReady();
       case 'chattidy/clearSelection':
         setSelection(emptySelection);
@@ -186,17 +206,23 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
       case 'chattidy/cancelPurge':
         return purge.cancel();
       case 'chattidy/confirmPurge':
+        if (purgeState.state !== 'confirming') return;
+        own(purgeState.ids);
         void purge.confirm();
         return;
       case 'chattidy/undoPurge':
+        if (purgeState.state !== 'countdown') return;
+        release(owned);
         return purge.undo();
       case 'chattidy/dismissSummary':
         if (!dropDeleted()) return;
         return purge.dismiss();
-      case 'chattidy/retryFailed':
-        if (purge.state.state !== 'summary' || !dropDeleted()) return;
+      case 'chattidy/retryFailed': {
+        if (purgeState.state !== 'summary' || !dropDeleted()) return;
+        own(Object.keys(purgeState.statuses).filter((id) => purgeState.statuses[id] === 'failed'));
         void purge.retryFailed();
         return;
+      }
       case 'chattidy/reloadPage':
         return reloadPage();
     }
@@ -205,8 +231,10 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
   const listener = (message: unknown, _sender: unknown, sendResponse: (r?: unknown) => void) => {
     if (!isPanelCommand(message)) return;
     handle(message);
-    sendResponse({ seq, view } satisfies SequencedView);
+    sendResponse({ engine, seq, view } satisfies SequencedView);
   };
   chrome.runtime.onMessage.addListener(listener);
+  // A panel already open on this tab (it reloaded) reconnects; nobody listening is normal.
+  chrome.runtime.sendMessage({ type: 'chattidy/started', engine } satisfies EngineStarted).catch(() => {});
   return { stop: () => chrome.runtime.onMessage.removeListener(listener) };
 }

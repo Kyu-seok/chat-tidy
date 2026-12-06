@@ -19,6 +19,11 @@ export interface FakeTab {
   readonly chrome: ChromeLike;
   /** Simulates the user closing the tab: its content script stops listening. */
   close(): void;
+  /**
+   * Reloads the page in place (same tab id): the old content script goes dead,
+   * and the returned `chrome` is the one a fresh content script sees.
+   */
+  reload(): ChromeLike;
 }
 
 export interface FakeNotification {
@@ -84,16 +89,24 @@ export function createFakeChrome(): FakeChrome {
     return PERMITTED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) ? url : undefined;
   };
 
-  const shared = (listeners: Listeners, sender: () => MessageSender, isTab: boolean): ChromeLike => ({
+  const shared = (
+    listeners: Listeners,
+    sender: () => MessageSender,
+    isTab: boolean,
+    alive: () => boolean = () => true,
+  ): ChromeLike => ({
     runtime: {
       getURL: (path) => `chrome-extension://chattidy/${path.replace(/^\//, '')}`,
       // To extension contexts (panel, background), never to content scripts.
-      sendMessage: (message) =>
-        deliver(
+      // A content script whose page reloaded is gone: it sends nothing.
+      sendMessage: async (message) => {
+        if (!alive()) throw new Error('Extension context invalidated.');
+        return deliver(
           extensionListeners.filter((l) => l !== listeners),
           message,
           sender(),
-        ),
+        );
+      },
       onMessage: {
         addListener: (l) => void listeners.add(l),
         removeListener: (l) => void listeners.delete(l),
@@ -155,14 +168,23 @@ export function createFakeChrome(): FakeChrome {
     openTab(url, options = {}) {
       const id = nextTabId++;
       const listeners: Listeners = new Set();
+      const sender = () => ({ tab: { id, url: visibleUrl(tab.url) } });
+      /** A content script lives while its page does: the tab open, not reloaded since. */
+      const isCurrent = (set: Listeners) => () => entry.open && entry.listeners === set;
       const tab: FakeTab = {
         id,
         url,
-        chrome: shared(listeners, () => ({ tab: { id, url: visibleUrl(tab.url) } }), true),
+        chrome: shared(listeners, sender, true, isCurrent(listeners)),
         close() {
           entry.open = false;
-          listeners.clear();
+          entry.listeners.clear();
           if (activeTabId === id) activeTabId = null;
+        },
+        reload() {
+          entry.listeners.clear();
+          const fresh: Listeners = new Set();
+          entry.listeners = fresh;
+          return shared(fresh, sender, true, isCurrent(fresh));
         },
       };
       const entry = { tab, listeners, open: true };

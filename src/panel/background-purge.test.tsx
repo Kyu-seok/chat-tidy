@@ -4,6 +4,7 @@ import { confirmPurge, renderPanel, type RenderedPanel } from '../testing/render
 import { json } from '../testing/fake-platform';
 import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, makeChatGptChats } from '../testing/fake-chatgpt';
 import { CLAUDE_ORIGIN, claudeWith } from '../testing/fake-claude';
+import { CHATGPT_PACING } from '../platforms/chatgpt/chatgpt-adapter';
 
 /**
  * A ChatGPT Purge paces itself and runs in the background (ADR-0003): the
@@ -29,14 +30,32 @@ const progressText = () => screen.getAllByRole('status').map((s) => s.textConten
 
 describe('Background Purge on ChatGPT', () => {
   it('shows progress with an estimated time left', async () => {
-    const fake = chatGptWith(300);
+    // Deletes that each take a minute, and several waves of them: minutes left
+    // whatever the pacing, without hundreds of rows.
+    const count = 4 * CHATGPT_PACING.maxInFlight;
+    const fake = chatGptWith(count);
+    fake.script(deleteRequest, () => new Promise((answer) => setTimeout(() => answer(json(200, { success: true })), 60_000)), {
+      times: Infinity,
+    });
     const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake });
-    await purgeAll(panel, 300);
+    await purgeAll(panel, count);
 
-    await advance(5_000);
+    await advance(65_000);
 
-    expect(progressText()).toMatch(/Deleting… \d+ of 300/);
+    expect(progressText()).toMatch(new RegExp(`Deleting… \\d+ of ${count}`));
     expect(progressText()).toMatch(/About \d+ min left/);
+  });
+
+  it('counts the time left in seconds, in steps of 5, under a minute', async () => {
+    const fake = chatGptWith(30);
+    const panel = renderPanel({ url: `${CHATGPT_ORIGIN}/`, platform: fake });
+    await purgeAll(panel, 30);
+
+    await advance(4_000);
+
+    const seconds = Number(progressText().match(/About (\d+) s left/)?.[1]);
+    expect(seconds).toBeGreaterThan(0);
+    expect(seconds % 5).toBe(0);
   });
 
   it('keeps running with the panel closed; reopening shows live progress', async () => {

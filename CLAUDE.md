@@ -17,4 +17,5 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 ## Building
 
 - Test seams (fake Platforms, fake Chrome, `renderPanel`): `src/testing/`.
+- Hung test run: `scripts/debug/catch-hung-vitest.sh` pauses the stuck worker and prints its JS stack and test.
 - `/implement-spec` cap: 3 implementers.

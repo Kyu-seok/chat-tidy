@@ -1,5 +1,6 @@
 import {
   accountEntryTemplate,
+  conversationDeletedBody,
   conversationNotFoundBody,
   conversationTemplate,
   projectConversationTemplate,
@@ -110,6 +111,8 @@ export function createFakeChatGpt(options: FakeChatGptOptions = {}): FakeChatGpt
   let tokenVersion = 1;
   const token = () => `eyJ.synthetic.${tokenVersion}`;
   const sidebarPageSize = options.sidebarPageSize ?? 2;
+  /** Chats deleted so far: deleting one again answers 404 `conversation_deleted`, as live. */
+  const deleted = new Set<string>();
 
   const accountOf = (id: string) => {
     const a = accounts.find((x) => x.id === id);
@@ -255,7 +258,8 @@ export function createFakeChatGpt(options: FakeChatGptOptions = {}): FakeChatGpt
     m = p.match(/^\/backend-api\/share\/([^/]+)$/);
     if (m && req.method === 'DELETE') {
       const i = account.shares.findIndex((s) => s.id === m![1]);
-      if (i < 0) return json(404, { detail: 'Not Found' });
+      // Live (2026-12-06): revoking a Share Link that is already gone answers 200 `null`.
+      if (i < 0) return json(200, null);
       account.shares.splice(i, 1);
       return json(200, { success: true });
     }
@@ -263,9 +267,11 @@ export function createFakeChatGpt(options: FakeChatGptOptions = {}): FakeChatGpt
     m = p.match(/^\/backend-api\/conversation\/id\/([^/]+)$/);
     if (m && req.method === 'DELETE') {
       const i = account.chats.findIndex((c) => c.id === m![1]);
-      if (i < 0) return json(404, conversationNotFoundBody(m[1]!));
-      // Share Links are NOT removed: on the live site they outlive the Chat.
+      if (i < 0) return json(404, deleted.has(m[1]!) ? conversationDeletedBody : conversationNotFoundBody(m[1]!));
+      // Live (2026-12-06): a Chat's Share Links die with it.
       account.chats.splice(i, 1);
+      account.shares = account.shares.filter((s) => s.conversation_id !== m![1]);
+      deleted.add(m[1]!);
       return json(200, { success: true });
     }
 

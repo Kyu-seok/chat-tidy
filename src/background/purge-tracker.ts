@@ -1,5 +1,5 @@
 import type { ChromeLike, MessageListener } from '../chrome/chrome-like';
-import { isViewBroadcast } from '../engine/protocol';
+import { isEngineStarted, isViewBroadcast } from '../engine/protocol';
 import { haltMessage } from '../engine/failure-messages';
 import { tally, type PurgeState } from '../engine/purge';
 
@@ -55,7 +55,10 @@ export function startPurgeTracker(chrome: ChromeLike): { stop(): void } {
 
   const listener: MessageListener = (message, sender) => {
     const tabId = sender.tab?.id;
-    if (!isViewBroadcast(message) || tabId === undefined) return;
+    if (tabId === undefined) return;
+    // The tab reloaded: any Purge in it ended with its page, unfinished.
+    if (isEngineStarted(message)) return follow(tabId, null, null);
+    if (!isViewBroadcast(message)) return;
     const { view } = message;
     follow(tabId, view.phase === 'ready' ? view.platformName : null, view.phase === 'ready' ? view.purge : null);
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
-import { confirmPurge, renderPanel, tick, tickFirst, type RenderedPanel as Panel } from '../testing/render-panel';
+import { confirmPurge, reloadPlatformTab, renderPanel, tick, tickFirst, type RenderedPanel as Panel } from '../testing/render-panel';
 import {
   CLAUDE_ORIGIN,
   claudeWith,
@@ -10,11 +10,10 @@ import {
   type FakeClaude,
 } from '../testing/fake-claude';
 
-/** Reloads the Platform tab: the old content script dies, a fresh one starts, the panel reconnects. */
-function reloadTab(panel: Panel, claude: FakeClaude, url = `${CLAUDE_ORIGIN}/recents`): Panel {
-  panel.close();
-  panel.tab.close();
-  return renderPanel({ url, platform: claude, chrome: panel.chrome });
+/** Reloads the Platform tab with the panel open, as Chrome keeps it: a fresh content script starts. */
+function reloadTab(panel: Panel, claude: FakeClaude): Panel {
+  reloadPlatformTab(panel.tab, claude);
+  return panel;
 }
 
 describe('Side panel: the Selection is saved', () => {
