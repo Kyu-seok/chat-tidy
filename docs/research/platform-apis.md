@@ -21,7 +21,7 @@ The first pass was gathered from public source code and published request captur
 - Auth: `Authorization: Bearer <accessToken>` from `/api/auth/session`, plus the `oai-device-id` (from the `oai-did` cookie) and `chatgpt-account-id` headers.
 - Rate limits: single deletes do get 429s ("We've temporarily limited access to your conversations…"), sometimes even with 10 s between deletes; no exact threshold has been published. [hearsay] https://github.com/qcrao/bulk-delete-chatGPT/issues/47, /issues/52, /issues/58
   - qcrao's defaults: 1200 ms base delay, cooldown of up to 30 s after every 10 deletes; on a 429, honour `Retry-After` (60 s if absent), double the delay, stop after 3 429s. https://github.com/qcrao/bulk-delete-chatGPT/blob/main/config.js
-- Share links can outlive a deleted chat (not re-checked live); chat-cleaner revokes them first with `DELETE /backend-api/share/{id}`. https://github.com/mattmalcher/chat-cleaner
+- Share links can outlive a deleted chat [hearsay; refuted live, see Share Links below]; chat-cleaner revokes them first with `DELETE /backend-api/share/{id}`. https://github.com/mattmalcher/chat-cleaner
 - OpenAI's terms ban programmatic extraction and getting around rate limits.
 
 ## Live test (2026-12-05)
@@ -40,7 +40,7 @@ Run with the maintainer's approval on throwaway accounts (a free personal ChatGP
 - Each delete takes 2.4–4.1 s to answer (median 2.9 s), so the number in flight sets the speed. The gap between starts hardly matters.
 - The two 500s (`{"detail":"Something went wrong."}`) came with 7 others in flight. Both Chats were deleted anyway: the list still showed them right after, but deleting them again answered 404. The Adapter now asks once more after a 5xx (not after a network error).
 - Deleting an already deleted Chat answers 404 `{"detail":{"message":…,"code":"conversation_deleted","can_retry":false}}`, so a 404 means gone.
-- Pacing now: 3 → 6 in flight, 300 ms gap; back-off unchanged (`CHATGPT_PACING`).
+- Pacing after runs 1–2: 3 → 6 in flight, 300 ms gap; back-off unchanged. Since #13 (run 3): 6 in flight from the start, 200 ms gap (`CHATGPT_PACING`).
 - Run 3 (2026-12-06, a second throwaway account holding 2 untouched Chats): the probe replayed `CHATGPT_PACING` as shipped after #13. Six were in flight from the first request, and the last delete was sent at 14.3 s. Answers took 2.6–3.9 s (median 3.0 s). No 429, no 5xx and no rate-limit headers. The 2 untouched Chats were still listed afterwards. 17.2 s is the time for the deletes alone; a Purge in the extension also lists Share Links first and re-lists after. So 6 in flight from the start is confirmed safe at this scale, but the deletes alone take just over #13's ~15 s target. Closing that gap needs more in flight, which is out of #13's scope.
 - Creating test Chats: a free account hit "You've reached our limit of messages per hour" after about 45 one-word Chats in 15 minutes. That limit is on sending messages, not deleting. Plan larger runs across hours or on a paid throwaway account.
 - Renaming (`PATCH /backend-api/conversation/{id}` `{title}`) 75 times, one at a time about 1 s apart: all 200.

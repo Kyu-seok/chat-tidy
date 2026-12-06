@@ -3,6 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import { confirmPurge, reloadPlatformTab, renderPanel, row, tick } from '../testing/render-panel';
 import { json } from '../testing/fake-platform';
 import { CHATGPT_ORIGIN, createFakeChatGpt, deleteRequest, makeChatGptChats } from '../testing/fake-chatgpt';
+import { CHATGPT_PACING } from '../platforms/chatgpt/chatgpt-adapter';
 
 /**
  * The list stays usable while a Purge runs (#13): the Purge owns the Chats it
@@ -51,7 +52,8 @@ describe('Side panel: during a Purge', () => {
 
     await confirmPurge(panel.user, 'Delete 3 chats');
     await first.reached;
-    await advance(1_000);
+    // Chats 2 and 3 go out beside the held Chat 1 (the pacing starts with 3 or more in flight).
+    await advance(3 * CHATGPT_PACING.initialGapMs);
 
     expect(within(row('Chat 1')).getByText('Waiting')).toBeInTheDocument();
     expect(screen.queryByRole('listitem', { name: 'Chat 2' })).not.toBeInTheDocument();

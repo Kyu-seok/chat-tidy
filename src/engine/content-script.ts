@@ -83,7 +83,7 @@ export function startContentScript({ chrome, page, request, reloadPage }: Conten
     owned = new Set(ids);
     setSelection(without(selection, owned));
   };
-  /** The Purge lets go of its Chats; `back` return to the Selection. */
+  /** The Purge lets go of its Chats; the ones in `back` return to the Selection. */
   const release = (back: Iterable<string>) => {
     owned = emptySelection;
     setSelection(new Set([...selection, ...back]));
