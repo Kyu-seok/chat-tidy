@@ -12,6 +12,7 @@ import { addListed, emptySelection, keepListed, toggle, without, type Selection 
 import { createSelectionStore } from '../selection/selection-store';
 import { loadErrorMessage } from './failure-messages';
 import { createPurge, deletedIds, type PurgeMachine } from './purge';
+import { logRequests, type DevLog } from '../dev-log';
 import { isPanelCommand, type EngineStarted, type EngineView, type PanelCommand, type SequencedView } from './protocol';
 
 /**
@@ -32,6 +33,8 @@ export interface ContentScriptDeps {
   request: RequestFn;
   /** Reloads the Platform tab (only on the user's request). */
   reloadPage(): void;
+  /** The live build's log (src/dev-log.ts): each Platform request is logged. */
+  devLog?: DevLog;
 }
 
 /** The loaded Workspace: what the `ready` view shows. */
@@ -42,8 +45,8 @@ interface Loaded {
   openChatId: string | null;
 }
 
-export function startContentScript({ chrome, page, request, reloadPage }: ContentScriptDeps): { stop(): void } {
-  const adapter = adapterForPage(page, request);
+export function startContentScript({ chrome, page, request, reloadPage, devLog }: ContentScriptDeps): { stop(): void } {
+  const adapter = adapterForPage(page, devLog ? logRequests(request, devLog) : request);
   let view: EngineView = adapter ? { phase: 'detecting' } : { phase: 'unsupported' };
   let loaded: Loaded | null = null;
   let selection: Selection = emptySelection;

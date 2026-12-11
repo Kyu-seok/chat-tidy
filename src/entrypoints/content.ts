@@ -1,5 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { realChrome } from '../chrome/real-chrome';
+import { devLog } from '../dev-log';
 import { startContentScript } from '../engine/content-script';
 
 export default defineContentScript({
@@ -13,6 +14,7 @@ export default defineContentScript({
       // Same-origin requests carrying the user's session (ADR-0001). Paths are
       // origin-relative, so nothing can be sent anywhere else (ADR-0002).
       reloadPage: () => location.reload(),
+      devLog,
       request: (path, init) => fetch(new URL(path, location.origin), { credentials: 'include', ...init }),
     });
   },

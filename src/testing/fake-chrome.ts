@@ -43,6 +43,10 @@ export interface FakeChrome {
   readonly notifications: FakeNotification[];
   /** While on, `storage.local.set`/`remove` reject (e.g. quota exceeded). */
   failStorageWrites(on: boolean): void;
+  /** While on, `notifications.create` rejects (e.g. the user turned notifications off). */
+  failNotifications(on: boolean): void;
+  /** While on, the badge calls (`action.setBadge…`) reject. */
+  failBadge(on: boolean): void;
 }
 
 type Listeners = Set<MessageListener>;
@@ -79,6 +83,11 @@ export function createFakeChrome(): FakeChrome {
   const badges = new Map<number | 'global', string>();
   const notifications: FakeNotification[] = [];
   let storageWritesFail = false;
+  let notificationsFail = false;
+  let badgeFails = false;
+  const refuse = (on: boolean, api: string) => {
+    if (on) throw new Error(`${api}: refused by the fake browser`);
+  };
   const write = async () => {
     await tick();
     if (storageWritesFail) throw new Error('QUOTA_BYTES quota exceeded');
@@ -147,12 +156,16 @@ export function createFakeChrome(): FakeChrome {
     },
     action: {
       async setBadgeText({ text, tabId }) {
+        refuse(badgeFails, 'action.setBadgeText');
         badges.set(tabId ?? 'global', text);
       },
-      async setBadgeBackgroundColor() {},
+      async setBadgeBackgroundColor() {
+        refuse(badgeFails, 'action.setBadgeBackgroundColor');
+      },
     },
     notifications: {
       async create(id, options) {
+        refuse(notificationsFail, 'notifications.create');
         notifications.push({ id, title: options.title, message: options.message });
         return id;
       },
@@ -199,5 +212,7 @@ export function createFakeChrome(): FakeChrome {
     badgeText: (tabId) => (tabId !== undefined ? badges.get(tabId) : undefined) ?? badges.get('global') ?? '',
     notifications,
     failStorageWrites: (on) => (storageWritesFail = on),
+    failNotifications: (on) => (notificationsFail = on),
+    failBadge: (on) => (badgeFails = on),
   };
 }

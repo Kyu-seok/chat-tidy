@@ -18,9 +18,14 @@ Tooling and gotchas for tests run on the real sites (issue #10 and its follow-up
 
 ## Checks through the extension
 
-Load `.output/chrome-mv3` unpacked (the folder is hidden: ⌘⇧G in the file picker). Claude in Chrome cannot reach the side panel, the toolbar badge, notifications or `chrome-extension://` pages, nor see the extension's requests, so the roles split:
+Build with `npm run build:live` and load `.output/chrome-mv3-live` unpacked (the folder is hidden: ⌘⇧G in the file picker). This live build logs to the console (`console.info`, shown at DevTools' default level) under a `[ChatTidy]` prefix; a store build (`npm run build`) logs nothing:
 
-- **The maintainer** opens the panel, clicks in it, and reports the badge and notifications. DevTools on the page (Network) shows the extension's requests only if it is open **before** Delete is pressed.
+- **The extension's requests**: one line per Platform request, `[ChatTidy] <method> <path with ids> <status> <ms>ms`, or `[ChatTidy] <method> <path> threw <error name> <ms>ms` for a request that never got an answer (no query, titles, bodies or error messages), in the Platform tab's console. The agent reads them with `read_console_messages`, pattern `\[ChatTidy\]`, e.g. to check the order of a Purge's deletes or the answer to a Share Link revoke.
+- **Refused badge and notification calls**: `[ChatTidy] notifications.create failed: <reason>` and the like, in the service worker's console (chrome://extensions → ChatTidy → service worker). Only the maintainer can open it.
+
+Claude in Chrome cannot reach the side panel, the toolbar badge, notifications or `chrome-extension://` pages, so the roles split:
+
+- **The maintainer** opens the panel, clicks in it, and reports the badge and notifications.
 - **The agent** creates, pins and shares test Chats, opens the Chat under test in the tab, and checks the outcome through the Platform's API.
 
 ## Gotchas
